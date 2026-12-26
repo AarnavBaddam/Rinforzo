@@ -1,0 +1,13 @@
+#!/bin/sh
+# Finds the project through any symlink, then runs the CLI. Node runs the TypeScript directly.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+root=$(cd "$(dirname "$self")/.." && pwd -P) || exit 1
+# Inside the Mac app, its own Node does.
+own=$root/../../Helpers/node
+[ -x "$own" ] && exec "$own" --disable-warning=ExperimentalWarning "$root/src/cli.ts" "$@"
+command -v node >/dev/null 2>&1 || PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec node --disable-warning=ExperimentalWarning "$root/src/cli.ts" "$@"
