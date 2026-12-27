@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const fakes = join(import.meta.dirname, 'fakes');
-export const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'secondo-test-')));
-process.env.SECONDO_HOME = join(scratch, 'home');
-process.env.SECONDO_NO_KEYCHAIN = '1';
+export const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'synolo-test-')));
+process.env.SYNOLO_HOME = join(scratch, 'home');
+process.env.SYNOLO_NO_KEYCHAIN = '1';
 // Never the real ones.
 process.env.CLAUDE_CONFIG_DIR = join(scratch, 'claude');
 process.env.CODEX_HOME = join(scratch, 'codex');
-process.env.SECONDO_OPEN = '/usr/bin/true';
+process.env.SYNOLO_OPEN = '/usr/bin/true';
 export const cleanup = () => rmSync(scratch, { recursive: true, force: true });
 
 export function makeRepo(name: string, files: Record<string, string> = { 'a.txt': 'one\n', 'b.txt': 'two\n' }): string {

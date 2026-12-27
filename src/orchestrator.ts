@@ -64,7 +64,7 @@ export interface RunRequest {
   /** It comes from a phone. That only ever takes something away. */
   phone?: boolean;
 }
-/** What Secondo itself may add to a run. Never taken from a request. */
+/** What Sýnolo itself may add to a run. Never taken from a request. */
 interface Own { auto?: boolean; question?: boolean }
 
 export interface DelegateRequest {
@@ -151,7 +151,7 @@ interface Live {
   toolCalls: number;
   activeTools: Set<string>;
   quietNoted: boolean;
-  /** Opens a real message in a tool result. Only this agent and Secondo know it. */
+  /** Opens a real message in a tool result. Only this agent and Sýnolo know it. */
   marker: string;
   inbox: Told[];
   /** Nothing can reach it any more, though its end may take a moment. */
@@ -177,7 +177,7 @@ const RESUME_GRACE_MS = 60_000;
 const RESUME_GUESS_MS = 60 * 60_000;
 /** Limits hit one after the other, with nothing finished in between, before it stops trying. */
 const RESUME_MOST = 6;
-/** Waiting for longer than this past the reset, with Secondo closed, means that the user has moved on. */
+/** Waiting for longer than this past the reset, with Sýnolo closed, means that the user has moved on. */
 const RESUME_STALE_MS = 24 * 60 * 60_000;
 const CONTINUE = 'The plan’s limit that stopped you has reset. Go on with the task from where you stopped. Check first what is already done, and do not do it twice.';
 /** The longest message that fits in a tool result, next to the result itself. */
@@ -247,7 +247,7 @@ export class Orchestrator {
     this.pools = new Pools((pool) => (pool === 'lead' ? 4 : pool.startsWith('full:') ? 1 : pool === 'local' ? this.localJobs() : this.config().concurrency[pool as 'claude' | 'codex']));
     for (const task of this.store.unfinished()) {
       const endedAt = Date.now();
-      const error = 'Secondo stopped while this was running.';
+      const error = 'Sýnolo stopped while this was running.';
       this.store.saveTask({
         ...task, state: 'failed', endedAt, asks: [],
         result: { status: 'failed', summary: '', artifacts: [], usage: {}, limit: null, timing: { queuedMs: 0, firstTokenMs: null, totalMs: endedAt - task.createdAt }, error },
@@ -454,7 +454,7 @@ export class Orchestrator {
     return live && TERMINAL.includes(live.view.state) ? live.inbox.filter((m) => m.from === 'lead').map((m) => m.text) : [];
   }
 
-  /** What Secondo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
+  /** What Sýnolo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
   private async withNews(live: Live, name: string, result: ToolResult, sent?: Promise<boolean>): Promise<ToolResult> {
     const { view, marker } = live;
     const asked = live.inbox.some((m) => !m.out && m.ask);
@@ -466,7 +466,7 @@ export class Orchestrator {
     const questionBlock = (m: Told) => `\n\n${marker}\nA question from the user, asked while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}\nIf you have not answered this yet, answer it now with answer_user, then go on with your work. It does not change your task.`;
     const messageBlock = (m: Told) => `\n\n${marker}\nA message from ${m.from === 'lead' ? 'your lead' : 'the user'}, sent while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}`;
     const blocks = told.map((m) => m.ask && m.from === 'user' ? questionBlock(m) : messageBlock(m)).join('');
-    const reminderLine = reminder.length ? `\n\nReminder from Secondo: the user still waits for ${reminder.length === 1 ? 'your answer to' : 'answers to'} ${reminder.map((q) => `\u201c${q.text.slice(0, 300)}\u201d`).join(' ')}. Use answer_user now.` : '';
+    const reminderLine = reminder.length ? `\n\nReminder from Sýnolo: the user still waits for ${reminder.length === 1 ? 'your answer to' : 'answers to'} ${reminder.map((q) => `\u201c${q.text.slice(0, 300)}\u201d`).join(' ')}. Use answer_user now.` : '';
     let beforeMarker = news;
     if (told.some((m) => m.ask)) beforeMarker = [news, facts({ usedMs: view.startedAt ? Date.now() - view.startedAt : 0, leftMs: Math.max(live.left, 0), plan: view.plan, waiting: this.children(view.id).filter((c) => c.state === 'queued').length, solo: !view.permissions.delegate, team: view.team, usual: this.store.usualJobTimes() })].filter(Boolean).join('\n\n');
     const tail = `${beforeMarker ? `\n\n${clean(beforeMarker)}` : ''}${reminderLine}${blocks}`;
@@ -880,11 +880,11 @@ export class Orchestrator {
       workspace: null, asks: [], result: null, contentKept: true, using: null,
     };
     const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
-      marker: `[[secondo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 }, openQuestions: [], everAsked: false };
+      marker: `[[synolo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 }, openQuestions: [], everAsked: false };
     this.live.set(view.id, live);
     this.emit(view, 'queued', { role: view.role });
     this.changed(view);
-    live.done = this.execute(live, manifest).catch((error) => { console.error('secondo: task crashed', error); });
+    live.done = this.execute(live, manifest).catch((error) => { console.error('synolo: task crashed', error); });
     this.evict();
     return view;
   }

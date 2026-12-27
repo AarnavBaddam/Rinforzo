@@ -1,4 +1,4 @@
-/** The agents Secondo can route work to. */
+/** The agents Sýnolo can route work to. */
 export const AGENTS = ['claude', 'codex', 'local'] as const;
 export type AgentId = (typeof AGENTS)[number];
 
@@ -40,7 +40,7 @@ export interface TaskManifest {
    * full: the user's real files, anywhere, and any command. screen: see the screen, and use the mouse and keyboard.
    */
   permissions: { tools: boolean; write: boolean; app: boolean; delegate: boolean; full: boolean; screen: boolean };
-  /** Secondo sent this itself, to go on after a limit. */
+  /** Sýnolo sent this itself, to go on after a limit. */
   auto?: boolean;
   /** Sent from a phone, or handed out by a run that was. Its full access also needs `config.remote.full`, at every step. */
   phone?: boolean;
@@ -142,7 +142,7 @@ export interface Metric {
   id?: number;
   taskId: string | null;
   benchId: string | null;
-  arm: 'task' | 'bench' | 'secondo' | 'direct';
+  arm: 'task' | 'bench' | 'synolo' | 'direct';
   ts: number;
   model: string;
   runtime: string;
@@ -250,7 +250,7 @@ export interface AdapterContext {
   instructions: string;
   /** Opens each real message in a tool result, so that they can be told from the rest of it. */
   marker?: string;
-  /** Let the program behind the agent search the web by itself. Only Secondo's own search does this. */
+  /** Let the program behind the agent search the web by itself. Only Sýnolo's own search does this. */
   web?: boolean;
 }
 

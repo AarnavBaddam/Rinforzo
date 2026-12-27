@@ -1,14 +1,14 @@
 {
-  "name": "secondo",
+  "name": "synolo",
   "version": "0.11.0",
   "private": true,
   "license": "MIT",
   "description": "A Mac app and command that puts Claude, Codex and a local model in one window, with their own tools, sandbox and git worktrees.",
   "type": "module",
-  "bin": { "secondo": "bin/secondo" },
+  "bin": { "synolo": "bin/synolo" },
   "engines": { "node": ">=22.18" },
   "scripts": {
-    "start": "bin/secondo serve",
+    "start": "bin/synolo serve",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "app": "mac/build.sh"

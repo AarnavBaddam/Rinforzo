@@ -25,20 +25,20 @@ export const modeOf = (t: TaskView): 'team' | 'solo' => (t.role === 'lead' ? 'te
 export const isWorking = (t: TaskView): boolean => !TERMINAL.includes(t.state);
 
 /**
- * Takes out what agents may have quoted and no phone needs: places in Secondo's own folder, the address an agent has for its
+ * Takes out what agents may have quoted and no phone needs: places in Sýnolo's own folder, the address an agent has for its
  * tools, the marker of real messages, and the user's saved keys. A file in an agent's copy keeps its name inside the project.
  */
 export function cleaner(secrets: string[]): (text: string) => string {
   const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
-  const kept = [dataDir(), real(dataDir()), join(homedir(), '.secondo')];
+  const kept = [dataDir(), real(dataDir()), join(homedir(), '.synolo')];
   const folders = [...new Set([...kept, ...kept.filter((f) => f.startsWith(`${homedir()}/`)).map((f) => `~${f.slice(homedir().length)}`)])].sort((a, b) => b.length - a.length).map(quote).join('|');
   const rest = '[^\\s"\'`<>()\\[\\]{},;]*';
   const copies = new RegExp(`(?:${folders})/worktrees/[^/\\s"'\`]+/`, 'gi');
   const own = new RegExp(`(?:${folders})(?![\\w.-])${rest}`, 'gi');
   const hidden = secrets.filter((s) => s.length >= 8);
   return (text) => {
-    let out = text.replace(copies, '').replace(own, '[Secondo’s own folder]').replace(/\/mcp\/[0-9a-f]{48}/g, '/mcp/[hidden]').replace(/Bearer [0-9a-f]{48}/g, 'Bearer [hidden]').replace(/\[\[secondo-message-[0-9a-f]+\]\]/g, '');
+    let out = text.replace(copies, '').replace(own, '[Sýnolo’s own folder]').replace(/\/mcp\/[0-9a-f]{48}/g, '/mcp/[hidden]').replace(/Bearer [0-9a-f]{48}/g, 'Bearer [hidden]').replace(/\[\[synolo-message-[0-9a-f]+\]\]/g, '');
     for (const secret of hidden) out = out.replaceAll(secret, '[hidden]');
     return out;
   };
@@ -265,4 +265,4 @@ export class Projection {
     return run;
   }
 }
-const WHY: Record<string, string> = { stopped: 'You stopped the last message.', failed: 'The last message failed.', restarted: 'Secondo was restarted.', limit: 'They go out once the plan’s limit has reset.' };
+const WHY: Record<string, string> = { stopped: 'You stopped the last message.', failed: 'The last message failed.', restarted: 'Sýnolo was restarted.', limit: 'They go out once the plan’s limit has reset.' };

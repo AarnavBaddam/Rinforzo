@@ -19,11 +19,11 @@ export interface LocalStatus {
 /** How many local jobs can really run at the same time, in all and for each model by itself. */
 export interface LocalRoom { atOnce: number; models: { id: string; name: string; atOnce: number }[] }
 
-/** Another model holds the memory, and Secondo did not start it, so stopping it is the user's choice. */
+/** Another model holds the memory, and Sýnolo did not start it, so stopping it is the user's choice. */
 export class InTheWay extends Error {
   by: { id: string; name: string };
   constructor(by: LocalModel, wanted: LocalModel) {
-    super(`${by.name} is loaded, and Secondo did not start it. It and ${wanted.name} may not fit in memory together. Close it, or let Secondo stop it.`);
+    super(`${by.name} is loaded, and Sýnolo did not start it. It and ${wanted.name} may not fit in memory together. Close it, or let Sýnolo stop it.`);
     this.by = { id: by.id, name: by.name };
   }
 }
@@ -63,9 +63,9 @@ export interface Seat {
 interface Place extends Seat { at: string | null; any: boolean; lead: boolean; fresh: boolean; alone: boolean }
 /** A request that waits. */
 interface Ticket { seat: Place; lease: Lease | null; said: Set<string> }
-/** What Secondo itself does on one server, whoever started it. */
+/** What Sýnolo itself does on one server, whoever started it. */
 interface Spot { slots: number; requests: number; seats: Set<Place>; /** This one waits for the server to be stopped, so it takes no new work. */ claim: Ticket | null; used: number }
-/** A server Secondo started. `from` is its entry in the list, `url` where it answers: a copy has a port of its own. */
+/** A server Sýnolo started. `from` is its entry in the list, `url` where it answers: a copy has a port of its own. */
 interface Own { key: string; from: LocalModel; url: string; child: ChildProcess; ended: Promise<void>; gone: Promise<void> | null; ready: boolean; /** Has worked on a task. */ served: boolean; /** Its entry has changed or left the list. */ stale: boolean }
 /** A server as it is right now. `info` is null when it does not answer. */
 interface Up { model: LocalModel; url: string; own: Own | null; info: RuntimeInfo | null; spot: Spot }
@@ -93,7 +93,7 @@ export class Models {
   private o: Options;
   private own = new Map<string, Own>();
   private spots = new Map<string, Spot>();
-  /** Servers up that Secondo did not start, as last seen. */
+  /** Servers up that Sýnolo did not start, as last seen. */
   private outside = new Set<string>();
   private loading: { key: string; id: string; stop: AbortController; forTask: boolean } | null = null;
   private errors = new Map<string, string>();
@@ -192,8 +192,8 @@ export class Models {
   /** Does this server have this model? One server can go by several names. */
   private serves(u: Up, m: LocalModel): boolean { return u.own ? u.own.from.url === m.url && (!m.start || m.start === u.own.from.start) : u.url === m.url; }
   /**
-   * Is a model of it in this Mac's memory? A server Secondo started counts from the first moment to the last. A plain
-   * model list says nothing about memory, so such a server counts only while Secondo works with it.
+   * Is a model of it in this Mac's memory? A server Sýnolo started counts from the first moment to the last. A plain
+   * model list says nothing about memory, so such a server counts only while Sýnolo works with it.
    */
   private holds(u: Up): boolean {
     if (u.own) return true;
@@ -242,7 +242,7 @@ export class Models {
       signal.throwIfAborted();
     }
   }
-  /** The first that is in the way and not Secondo's to stop, if the memory is short because of those. */
+  /** The first that is in the way and not Sýnolo's to stop, if the memory is short because of those. */
   private inTheWay(beside: Up[], model: LocalModel): LocalModel | null {
     const others = beside.filter((u) => !u.own);
     return others.length && here(model) && !this.plan().fits([...others.map((u) => u.model.id), model.id]) ? others[0]!.model : null;
@@ -277,7 +277,7 @@ export class Models {
     try {
       for (;;) {
         signal.throwIfAborted();
-        if (this.closed) throw new Error('Secondo is closing.');
+        if (this.closed) throw new Error('Sýnolo is closing.');
         // Taken first, so that nothing that happens from here on is missed.
         const { promise } = this.change;
         if (!seat.at) await this.inTurn(signal, async () => { await this.place(ticket, signal, say); });
@@ -550,7 +550,7 @@ export class Models {
 
   /** Start a server, and wait until its model is in memory. */
   private async start(model: LocalModel, key: string, url: string, signal: AbortSignal, forTask: boolean): Promise<void> {
-    if (this.closed) throw new Error('Secondo is closing.');
+    if (this.closed) throw new Error('Sýnolo is closing.');
     const command = url === model.url ? model.start! : onPort(model.start!, model.url, Number(new URL(url).port))!;
     const stop = new AbortController();
     if (forTask) this.loading = { key, id: model.id, stop, forTask };
@@ -607,7 +607,7 @@ export class Models {
     if (this.loading?.id === model.id) this.loading.stop.abort();
     if (servers.length) await Promise.all(servers.map((o) => this.halt(o)));
     else if (await this.probe(model)) {
-      if (!force) throw new Error(`Secondo did not start ${model.name}, so it only stops it if you say so.`);
+      if (!force) throw new Error(`Sýnolo did not start ${model.name}, so it only stops it if you say so.`);
       await stopServer(model);
     }
     this.errors.delete(model.id);
@@ -665,7 +665,7 @@ export class Models {
       const spot = this.spot(o.url);
       const rests = () => !o.gone && !this.loading && !spot.seats.size && !spot.requests && Date.now() - spot.used >= idleMin * 60_000;
       if (!rests()) continue;
-      // Someone may be chatting with it outside Secondo.
+      // Someone may be chatting with it outside Sýnolo.
       if ((await slotsOf(o.url))?.used) { spot.used = Date.now(); continue; }
       if (!rests()) continue;
       await this.halt(o);

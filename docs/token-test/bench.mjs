@@ -1,16 +1,16 @@
-// Does Secondo use fewer tokens than Claude Code? The same small tasks, the same model, taking turns, each checked by tests.
-// It uses your own Claude account. Run: node bench.mjs <path to Secondo's code> [rounds] [arms, such as code,secondo,team]
-// LARGE=1 uses Secondo's own code as the project (147 files) instead of the small shop. MODEL, OUT and PORT can be set as well, and LOCAL, the address of a local model, for team.
+// Does Sýnolo use fewer tokens than Claude Code? The same small tasks, the same model, taking turns, each checked by tests.
+// It uses your own Claude account. Run: node bench.mjs <path to Sýnolo's code> [rounds] [arms, such as code,synolo,team]
+// LARGE=1 uses Sýnolo's own code as the project (147 files) instead of the small shop. MODEL, OUT and PORT can be set as well, and LOCAL, the address of a local model, for team.
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-const [folder = '.', rounds = '3', wanted = 'code,secondo'] = process.argv.slice(2);
+const [folder = '.', rounds = '3', wanted = 'code,synolo'] = process.argv.slice(2);
 const code = resolve(folder);
 const MODEL = process.env.MODEL ?? 'claude-haiku-5-5'; const PORT = Number(process.env.PORT ?? 4617); const LARGE = Boolean(process.env.LARGE);
 const scratch = mkdtempSync(join(tmpdir(), 'token-test-'));
-process.env.SECONDO_HOME = join(scratch, 'home'); process.env.SECONDO_PULSE = ''; mkdirSync(process.env.SECONDO_HOME);
-writeFileSync(join(process.env.SECONDO_HOME, 'config.json'), JSON.stringify({ port: PORT, claude: { model: MODEL }, workload: { claude: 'less', local: 'more' }, local: { active: 'local', models: [{ id: 'local', name: 'Local', url: process.env.LOCAL ?? 'http://127.0.0.1:8080' }] } }));
+process.env.SYNOLO_HOME = join(scratch, 'home'); process.env.SYNOLO_PULSE = ''; mkdirSync(process.env.SYNOLO_HOME);
+writeFileSync(join(process.env.SYNOLO_HOME, 'config.json'), JSON.stringify({ port: PORT, claude: { model: MODEL }, workload: { claude: 'less', local: 'more' }, local: { active: 'local', models: [{ id: 'local', name: 'Local', url: process.env.LOCAL ?? 'http://127.0.0.1:8080' }] } }));
 
 // --- A small shop, with a bug, a missing feature and something to look up ---
 const files = {
@@ -62,12 +62,12 @@ const ARMS = {
   /** Claude Code as it comes, without the user's own settings, plugins and servers. */
   code: async (dir, t) => {
     const args = ['-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--model', MODEL, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep'];
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_PID|AI_AGENT|SECONDO_.*)$/.test(k)));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_PID|AI_AGENT|SYNOLO_.*)$/.test(k)));
     const out = await new Promise((done) => { const p = spawn('claude', args, { cwd: dir, env, stdio: ['pipe', 'pipe', 'ignore'] }); let s = ''; p.stdout.on('data', (d) => { s += d; }); p.on('close', () => done(s)); p.stdin.end(t.prompt); });
     const r = JSON.parse(out);
     return { said: String(r.result), dir, error: r.is_error ? String(r.result).slice(0, 200) : null, turns: r.num_turns, usd: r.total_cost_usd, claude: add(r.usage) };
   },
-  secondo: (dir, t) => through(dir, t, { mode: 'solo', agent: 'claude' }),
+  synolo: (dir, t) => through(dir, t, { mode: 'solo', agent: 'claude' }),
   team: (dir, t) => through(dir, t, { mode: 'team', agent: 'claude', team: ['local'] }),
 };
 async function through(dir, t, how) {
@@ -77,7 +77,7 @@ async function through(dir, t, how) {
   await new Promise((r) => setTimeout(r, 1500));
   const run = await server.orch.run(task.id);
   const root = run.tasks.find((x) => x.id === task.id);
-  const db = new DatabaseSync(join(process.env.SECONDO_HOME, 'usage.sqlite'), { readOnly: true });
+  const db = new DatabaseSync(join(process.env.SYNOLO_HOME, 'usage.sqlite'), { readOnly: true });
   const sum = (who) => db.prepare('SELECT COALESCE(SUM(input),0) fresh, COALESCE(SUM(write_short+write_long),0) written, COALESCE(SUM(cached),0) cached, COALESCE(SUM(output),0) output, COUNT(*) requests FROM spent WHERE ts >= ? AND source = ?').get(from, who);
   const [claude, local] = [sum('claude'), sum('local')]; db.close();
   const change = run.tasks.map((x) => x.result?.artifacts.find((a) => a.kind === 'diff')).filter(Boolean).at(-1);

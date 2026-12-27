@@ -65,12 +65,12 @@ def catalog_from_disk(path):
         return [], 0, "unavailable"
 
 def main(argv):
-    db = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else os.path.expanduser(os.environ.get("SECONDO_HOME", "~/.secondo") + "/usage.sqlite")
+    db = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else os.path.expanduser(os.environ.get("SYNOLO_HOME", "~/.synolo") + "/usage.sqlite")
     home = os.path.dirname(os.path.abspath(db))
     cache_path = os.path.join(home, "openrouter-models.json")
     catalog, at, source = catalog_from_disk(cache_path)
     try:
-        req = urllib.request.Request(URL, headers={"User-Agent": "Secondo/0.7.0"})
+        req = urllib.request.Request(URL, headers={"User-Agent": "Synolo/0.7.0"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             fresh = json.load(resp)["data"]
         catalog, at, source = fresh, int(datetime.now(timezone.utc).timestamp()), "openrouter"

@@ -1,6 +1,6 @@
 # The phone connection
 
-What the iPhone app and Secondo on the Mac say to each other. `src/remote.ts` answers, `src/projection.ts` decides what a phone gets to see, and `test/remote.test.ts` holds both to it. Change this file with them.
+What the iPhone app and Sýnolo on the Mac say to each other. `src/remote.ts` answers, `src/projection.ts` decides what a phone gets to see, and `test/remote.test.ts` holds both to it. Change this file with them.
 
 The example answers come from a real walk with `curl` against a temporary server with stand-in agents. Names, folders and what people and agents wrote were replaced by readable text, and the token and the code are made up.
 
@@ -18,7 +18,7 @@ The example answers come from a real walk with `curl` against a temporary server
 The Mac shows a QR code with this link. It can also be copied.
 
 ```
-secondo://pair?v=1&name=Anna%E2%80%99s%20Mac&hosts=Annas-Mac.local,192.168.1.20,100.101.102.103&port=4518&pin=<64 hex>&code=<32 hex>
+synolo://pair?v=1&name=Anna%E2%80%99s%20Mac&hosts=Annas-Mac.local,192.168.1.20,100.101.102.103&port=4518&pin=<64 hex>&code=<32 hex>
 ```
 
 | Part | What it is |
@@ -34,7 +34,7 @@ Try the hosts and use the first that answers with the right certificate. Keep al
 
 ### Checking the certificate
 
-The certificate names `secondo.local` and is signed by nobody the phone knows, so the normal check always fails. In `urlSession(_:didReceive:completionHandler:)`, for `NSURLAuthenticationMethodServerTrust`: take the first certificate of the chain, get its bytes with `SecCertificateCopyData`, hash them with SHA-256, and compare with the pin. The same: use `URLCredential(trust:)`. Anything else: cancel. Never fall back to the normal check, and never send the code or the token before this has passed.
+The certificate names `synolo.local` and is signed by nobody the phone knows, so the normal check always fails. In `urlSession(_:didReceive:completionHandler:)`, for `NSURLAuthenticationMethodServerTrust`: take the first certificate of the chain, get its bytes with `SecCertificateCopyData`, hash them with SHA-256, and compare with the pin. The same: use `URLCredential(trust:)`. Anything else: cancel. Never fall back to the normal check, and never send the code or the token before this has passed.
 
 The certificate lasts ten years. If the user's data folder is lost there is a new one, and every phone has to be paired again.
 
@@ -114,7 +114,7 @@ Everything for the first screen.
 - `allow.full`: whether this phone may use full access at all. If not, do not offer it. `allow.app` is always true: there is no switch for it on the Mac.
 - `threads`: the latest 60, by when their last message was sent, newest first. `state`, `agent`, `model` and `startedAt` are those of the latest run.
   - `state`: `queued` (waits for its turn), `running`, `completed`, `failed`, `cancelled` (the user stopped it) or `timed_out`.
-  - `model` is a name if Secondo knows one, else the model's id, else null.
+  - `model` is a name if Sýnolo knows one, else the model's id, else null.
   - `step` is null without a plan. `now` is the first step that is not done, or null when all are. A lead can forget to cross off steps, so a completed run may have open ones.
   - `workers` counts those at work right now, `asks` the questions that wait, `queued` the messages that wait.
   - `preview`: the first 200 characters of the latest answer or remark, or `""`.
@@ -170,8 +170,8 @@ One conversation. `:id` is its id, or that of any run in it.
   - `limit` is set when a plan's limit stopped it: `{ "agent": "claude", "resetsAt": 1798320000000, "resume": true }`. `resetsAt` can be null. `resume`: it goes on by itself after that time.
   - `plan` is null when there is none.
   - `lastStep` of a worker is what it did last, up to 200 characters, and null once it is done. `summary` is its answer.
-  - `saved` false: the user does not keep texts, and after a restart of Secondo they are gone. Then `prompt`, `answer` and the like are empty.
-  - `auto` true: Secondo sent it by itself to go on after a limit. `prompt` is not from the user.
+  - `saved` false: the user does not keep texts, and after a restart of Sýnolo they are gone. Then `prompt`, `answer` and the like are empty.
+  - `auto` true: Sýnolo sent it by itself to go on after a limit. `prompt` is not from the user.
 - `feed`: the latest 80 lines, oldest first. `id` is a string, unique in the feed, and stays the same. `worker` is the id of the worker it is about, null for the lead or the only agent. `kind`:
   - `message`: a remark on the way.
   - `tool`: something it did.
@@ -183,7 +183,7 @@ One conversation. `:id` is its id, or that of any run in it.
 - `paused` is null, or why the queue does not go on by itself: `stopped`, `failed`, `restarted`, `limit` (goes on after it) or `blocked`. `pausedBecause` says it in a sentence.
 - Each text is cut at 20,000 characters, with `[cut: N more characters]` on a line of its own at the end.
 
-What the Mac takes out of all texts: places in Secondo's own folder, saved API keys, and Secondo's inner markers.
+What the Mac takes out of all texts: places in Sýnolo's own folder, saved API keys, and Sýnolo's inner markers.
 
 ## Questions
 
@@ -282,7 +282,7 @@ A phone may use it only when two switches on the Mac are on: "Full access" under
 - Saying yes to a question of such a run, or answering it in words.
 
 ```json
-{ "error": "Phones may not use full access. To allow it, open Settings in Secondo on your Mac and turn on “Full access” under Permissions and “Phones may use full access” under Phone." }
+{ "error": "Phones may not use full access. To allow it, open Settings in Sýnolo on your Mac and turn on “Full access” under Permissions and “Phones may use full access” under Phone." }
 ```
 
 Saying no and stopping always work. If the user takes the yes back, an agent that a phone started loses full access at its next step.
@@ -314,11 +314,11 @@ data: {"type":"changed","threadId":"my4rgjx23aa0327ea9"}
 
 ## What a phone cannot reach
 
-Settings, keys, setup, Git, reviewing and applying changes, local model control, quitting Secondo, the agents' tools and the web page. They are on another server that answers only the Mac itself. Here the list above is all there is, and everything else is 404.
+Settings, keys, setup, Git, reviewing and applying changes, local model control, quitting Sýnolo, the agents' tools and the web page. They are on another server that answers only the Mac itself. Here the list above is all there is, and everything else is 404.
 
 ## On the Mac itself
 
-For the settings page and `secondo phone`, on `http://127.0.0.1:4517`. A phone cannot reach these.
+For the settings page and `synolo phone`, on `http://127.0.0.1:4517`. A phone cannot reach these.
 
 `GET /api/remote`: `hosts` as in the link, `away` whether one of them works away from home, `error` why it does not run.
 
@@ -332,7 +332,7 @@ For the settings page and `secondo phone`, on `http://127.0.0.1:4517`. A phone c
 `POST /api/remote/pair`: a new link, and the QR code for it as an SVG. 400 while the connection is off.
 
 ```json
-{ "link": "secondo://pair?v=1&name=…&hosts=…&port=4518&pin=…&code=…", "qr": "<svg …>…</svg>", "expiresAt": 1798310794021 }
+{ "link": "synolo://pair?v=1&name=…&hosts=…&port=4518&pin=…&code=…", "qr": "<svg …>…</svg>", "expiresAt": 1798310794021 }
 ```
 
 `DELETE /api/remote/devices/:id`: `{ "deleted": true }`. The phone's requests and streams end at once.

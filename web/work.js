@@ -287,7 +287,7 @@ function numbered(body) {
     if (l.startsWith('\\')) return null;
     const kind = l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
     return h('span', { class: kind }, h('i', {}, kind === 'add' ? '' : a++), h('i', {}, kind === 'del' ? '' : b++), `${l[0] ?? ' '} ${l.slice(1)}\n`);
-  }), lines.length > MAX && h('span', { class: 'hunk' }, ` ${lines.length - MAX} more lines. Use "secondo diff" to see them all.\n`));
+  }), lines.length > MAX && h('span', { class: 'hunk' }, ` ${lines.length - MAX} more lines. Use "synolo diff" to see them all.\n`));
 }
 
 // --- Terminal ---

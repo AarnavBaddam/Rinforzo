@@ -13,7 +13,7 @@ import { instructions } from '../src/prompt.ts';
 import { startServer } from '../src/server.ts';
 import type { RunEvent, TaskManifest, TaskView } from '../src/types.ts';
 
-const home = process.env.SECONDO_HOME!;
+const home = process.env.SYNOLO_HOME!;
 before(() => mkdirSync(home, { recursive: true }));
 after(cleanup);
 
@@ -153,8 +153,8 @@ const outside = async (t: TestContext, m: LocalModel) => {
   return child;
 };
 
-/** The whole of Secondo, with these models on this Mac. */
-async function secondo(t: TestContext, specs: { now: Specs }, models: LocalModel[], more: Record<string, unknown> = {}) {
+/** The whole of Sýnolo, with these models on this Mac. */
+async function synolo(t: TestContext, specs: { now: Specs }, models: LocalModel[], more: Record<string, unknown> = {}) {
   writeFileSync(join(home, 'config.json'), JSON.stringify({
     claude: { bin: join(fakes, 'claude.mjs'), model: 'fake' }, codex: { bin: join(fakes, 'codex.mjs'), model: 'fake' }, allow: { full: false, screen: false }, web: false,
     ...more, local: { active: models[0]!.id, models, ...(more.local as object) },
@@ -179,7 +179,7 @@ const allDone = (r: { root: TaskView; jobs: TaskView[] }) => assert.deepEqual([r
 
 test('512 GB: local workers run truly at the same time, each on a server of its own, and are all unloaded at the end', async (t) => {
   const log = new Log('large');
-  const s = await secondo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 2000')]);
+  const s = await synolo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 2000')]);
   const r = await s.run(byClaude(['one', 'two', 'three'].map((x) => ({ agent: 'local', task: `job ${x}` }))));
   allDone(r);
   assert.equal(r.jobs.length, 3);
@@ -194,7 +194,7 @@ test('512 GB: local workers run truly at the same time, each on a server of its 
 
 test('32 GB: one job after another, one server at a time, and a fresh one for each job', async (t) => {
   const log = new Log('small');
-  const s = await secondo(t, { now: mac(32) }, [await local('big', 19, log)], { local: { parallel: 8 } });
+  const s = await synolo(t, { now: mac(32) }, [await local('big', 19, log)], { local: { parallel: 8 } });
   const r = await s.run(byClaude(['one', 'two', 'three'].map((x) => ({ agent: 'local', task: `job ${x}` }))));
   allDone(r);
   assert.deepEqual([log.requests, log.servers, log.lines('up').length, log.gentle], [1, 1, 3, true]);
@@ -204,7 +204,7 @@ test('32 GB: one job after another, one server at a time, and a fresh one for ea
 test('32 GB: a local lead and its local workers take turns on one model, and neither waits for ever', async (t) => {
   const log = new Log('turns');
   // llama.cpp offers several slots unless told otherwise. That is no reason to run more at once than before.
-  const s = await secondo(t, { now: mac(32) }, [await local('big', 19, log, '--slots 4')]);
+  const s = await synolo(t, { now: mac(32) }, [await local('big', 19, log, '--slots 4')]);
   const r = await s.run(byLocal(job('one'), job('two'), ['wait_for_tasks', {}], ['check_tasks', {}]));
   allDone(r);
   assert.deepEqual([r.jobs.length, log.requests, log.servers, log.lines('up').length], [2, 1, 1, 1], 'the server is not restarted under the lead');
@@ -213,7 +213,7 @@ test('32 GB: a local lead and its local workers take turns on one model, and nei
 
 test('32 GB: a worker on another model than its lead: they swap, and both finish', async (t) => {
   const log = new Log('swap');
-  const s = await secondo(t, { now: mac(32) }, [await local('big', 19, log), await local('other', 16, log)]);
+  const s = await synolo(t, { now: mac(32) }, [await local('big', 19, log), await local('other', 16, log)]);
   const r = await s.run(byLocal(job('one', { local_model: 'OTHER' }), job('two', { local_model: 'OTHER' }), ['wait_for_tasks', {}]));
   allDone(r);
   assert.deepEqual([log.requests, log.servers, log.gentle], [1, 1, true]);
@@ -222,7 +222,7 @@ test('32 GB: a worker on another model than its lead: they swap, and both finish
 
 test('512 GB: a local lead keeps its own copy while its workers run beside it', async (t) => {
   const log = new Log('beside');
-  const s = await secondo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 250')]);
+  const s = await synolo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 250')]);
   const r = await s.run(byLocal(job('one'), job('two'), ...Array.from({ length: 5 }, () => ['check_tasks', {}] as [string, object]), ['wait_for_tasks', {}]));
   allDone(r);
   const ports = (who: string) => [...new Set(log.lines('begin').filter((l) => l.who === `job ${who}`).map((l) => l.port))];
@@ -233,7 +233,7 @@ test('512 GB: a local lead keeps its own copy while its workers run beside it', 
 
 test('free slots of a server that is up come first, and no copy is started for them', async (t) => {
   const log = new Log('slots');
-  const s = await secondo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 400 --slots 4')]);
+  const s = await synolo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 400 --slots 4')]);
   // Its slots are known once it has run.
   allDone(await s.run({ mode: 'solo', agent: 'local', prompt: 'job first' }));
   const r = await s.run(byClaude(['one', 'two', 'three'].map((x) => ({ agent: 'local', task: `job ${x}` }))));
@@ -275,7 +275,7 @@ test('a busy model hands a job to another one that is loaded, unless the job nam
   const [big, tiny] = [await local('big', 40, log, '--ms 400'), await local('tiny', 5, log, '--ms 400')];
   // Neither can be copied: the command does not say its port.
   for (const m of [big, tiny]) m.start = `P=${m.url.split(':').at(-1)!.replace(/^(\d)/, '$1"')}"; ${m.start!.replace(/ \d+ --model/, ' $P --model')}`;
-  const s = await secondo(t, { now: mac(512) }, [big, tiny]);
+  const s = await synolo(t, { now: mac(512) }, [big, tiny]);
   allDone(await s.run({ mode: 'solo', agent: 'local', prompt: 'job warm', model: 'tiny' }));
   assert.equal((await s.api.get<LocalStatus>('/api/local')).atOnce, 2);
   const r = await s.run(byClaude(['one', 'two'].map((x) => ({ agent: 'local', task: `job ${x}` }))));
@@ -287,7 +287,7 @@ test('a busy model hands a job to another one that is loaded, unless the job nam
 test('a job waits for memory and goes on when it comes free, and a waiting one can be stopped', async (t) => {
   const log = new Log('memory');
   const specs = { now: mac(512) };
-  const s = await secondo(t, specs, [await local('big', 40, log, '--ms 100'), await local('other', 40, log)]);
+  const s = await synolo(t, specs, [await local('big', 40, log, '--ms 100'), await local('other', 40, log)]);
   allDone(await s.run({ mode: 'solo', agent: 'local', prompt: 'job first' }));
   // Somebody uses the model, so it cannot be stopped to make room, and other programs took the rest of the memory.
   const holding = await s.api.post<TaskView>('/api/runs', { mode: 'solo', agent: 'local', prompt: 'job holds (([["ask_user", {"question": "Go on?"}]]))' });
@@ -319,7 +319,7 @@ test('a job waits for memory and goes on when it comes free, and a waiting one c
 test('the lead is told what this Mac can do, and gets to pick a model', async (t) => {
   const log = new Log('told');
   const [big, tiny] = [await local('big', 100, log), await local('tiny', 5, log)];
-  const s = await secondo(t, { now: mac(512) }, [big, tiny]);
+  const s = await synolo(t, { now: mac(512) }, [big, tiny]);
   const room = { atOnce: 8, models: [{ id: 'big', name: 'BIG', atOnce: 2 }, { id: 'tiny', name: 'TINY', atOnce: 8 }] };
   const manifest = (agent: 'claude' | 'local') => ({ agent, parentId: null, projectDir: null, team: ['claude', 'local'], permissions: { tools: true, write: false, app: false, delegate: true, full: false, screen: false } }) as unknown as TaskManifest;
   const said = (agent: 'claude' | 'local', r = room) => instructions(manifest(agent), DEFAULTS, '', r);
@@ -334,7 +334,7 @@ test('the lead is told what this Mac can do, and gets to pick a model', async (t
 
 test('a benchmark has the Mac to itself', async (t) => {
   const log = new Log('bench');
-  const s = await secondo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 60')]);
+  const s = await synolo(t, { now: mac(512) }, [await local('big', 40, log, '--ms 60')]);
   allDone(await s.run({ mode: 'solo', agent: 'local', prompt: 'job first' }));
   await s.api.post('/api/bench', { runs: 4, size: 'short', maxTokens: 16 });
   await until(() => log.lines('begin').some((l) => l.who === 'job'), 'the benchmark');

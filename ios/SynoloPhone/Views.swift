@@ -13,7 +13,7 @@ struct RootView: View {
    .toolbar {
     ToolbarItem(placement:.topBarLeading) {
      if store.selectedThreadId != nil { Button { store.selectedThreadId=nil; store.detail=nil } label: { Label("Threads",systemImage:"chevron.left") } }
-     else { Label("Secondo",systemImage:"circle.hexagongrid.fill").font(.headline) }
+     else { Label("Sýnolo",systemImage:"circle.hexagongrid.fill").font(.headline) }
     }
     ToolbarItem(placement:.topBarTrailing) {
      if store.state != nil { Button { Task { await store.refreshState() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh") }
@@ -23,7 +23,7 @@ struct RootView: View {
    .sheet(isPresented: Binding(get:{ store.pairingLink != nil },set:{ if !$0 { store.pairingLink=nil } })) {
     PairSheet().presentationDetents([.medium,.large])
    }
-   .alert("Secondo",isPresented:Binding(get:{store.errorMessage != nil},set:{if !$0 {store.errorMessage=nil}})) { Button("OK",role:.cancel) { store.errorMessage=nil } } message:{ Text(store.errorMessage ?? "") }
+   .alert("Sýnolo",isPresented:Binding(get:{store.errorMessage != nil},set:{if !$0 {store.errorMessage=nil}})) { Button("OK",role:.cancel) { store.errorMessage=nil } } message:{ Text(store.errorMessage ?? "") }
   }
  }
 }
@@ -37,7 +37,7 @@ struct HomeScreen: View {
    VStack(alignment:.leading,spacing:18) {
     if let s=store.state {
      HStack {
-      VStack(alignment:.leading,spacing:4) { Text(s.mac).font(.title2.weight(.semibold)); Text("\(s.busy) active · Secondo \(s.version)").font(.subheadline).foregroundStyle(Color.soft) }
+      VStack(alignment:.leading,spacing:4) { Text(s.mac).font(.title2.weight(.semibold)); Text("\(s.busy) active · Sýnolo \(s.version)").font(.subheadline).foregroundStyle(Color.soft) }
       Spacer(); Button("Unpair",role:.destructive) { store.unpair() }.font(.caption.weight(.medium))
      }.cardStyle()
      HStack(spacing:10) { ForEach(["claude","codex","local"],id:\.self) { id in AgentStatus(info:s.agents[id],id:id) } }
@@ -55,8 +55,8 @@ struct HomeScreen: View {
     } else {
      VStack(alignment:.leading,spacing:12) {
       Text("Your Mac, from here.").font(.largeTitle.weight(.semibold))
-      Text("Pair with Secondo to see conversations, send prompts, and answer permission requests.").font(.body).foregroundStyle(Color.soft)
-      TextField("Paste secondo://pair link",text:$pairInput,axis:.vertical).textInputAutocapitalization(.never).autocorrectionDisabled().font(.footnote.monospaced()).padding(12).background(Color.fill,in:RoundedRectangle(cornerRadius:10))
+      Text("Pair with Sýnolo to see conversations, send prompts, and answer permission requests.").font(.body).foregroundStyle(Color.soft)
+      TextField("Paste synolo://pair link",text:$pairInput,axis:.vertical).textInputAutocapitalization(.never).autocorrectionDisabled().font(.footnote.monospaced()).padding(12).background(Color.fill,in:RoundedRectangle(cornerRadius:10))
       Button { if let url=URL(string:pairInput.trimmingCharacters(in:.whitespacesAndNewlines)) { store.openURL(url) } } label:{ Label("Review pairing link",systemImage:"lock.shield").frame(maxWidth:.infinity) }.buttonStyle(.borderedProminent).disabled(pairInput.isEmpty)
       if let error=store.pairingError { Text(error).font(.footnote).foregroundStyle(Color.bad) }
      }.cardStyle().padding(.top,30)

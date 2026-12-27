@@ -265,7 +265,7 @@ const OVERFLOW_TRIES = 2;
 const about = (tokens: number): string => (tokens < 1000 ? tokens : Math.round(tokens / 100) * 100).toLocaleString('en-US');
 
 export function localAdapter(config: () => Config, models: Models): Adapter {
-  /** Secondo holds the conversation itself here: ask, run the tools the model wants, and ask again. */
+  /** Sýnolo holds the conversation itself here: ask, run the tools the model wants, and ask again. */
   async function* run(m: TaskManifest, ctx: AdapterContext): AsyncGenerator<AdapterEvent> {
     const { local, telemetry } = config();
     // A name from the user's list picks that model for this task. Any other name is passed on to the server.

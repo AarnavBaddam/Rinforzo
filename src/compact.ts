@@ -35,7 +35,7 @@ export interface Talk {
   rest: Json[];
 }
 
-/** The messages Secondo itself put at the end of a tool result. `marker` opens each one, and nobody else knows it. */
+/** The messages Sýnolo itself put at the end of a tool result. `marker` opens each one, and nobody else knows it. */
 export function toldIn(content: unknown, marker: string): string {
   const at = marker && typeof content === 'string' ? content.indexOf(marker) : -1;
   return at < 0 ? '' : (content as string).slice(at);
@@ -55,7 +55,7 @@ function rounds(messages: Json[]): Json[][] {
 export function split(talk: Talk, keep: number): { head: Json[]; old: Json[]; recent: Json[] } {
   const all = rounds(talk.rest);
   let from = Math.max(all.length - 1, 0);
-  // A nudge from Secondo means nothing without what it is about.
+  // A nudge from Sýnolo means nothing without what it is about.
   while (from > 0 && all[from]![0]!.role === 'user') from--;
   let size = charsOf(all.slice(from).flat());
   while (from > 0) {
@@ -130,7 +130,7 @@ function record(old: Json[], most: number, marker: string): string {
       return `RESULT: ${line(String(m.content).slice(0, String(m.content).length - said.length), 1500)}${said && '\n(A message for the agent came with this. It is kept word for word elsewhere.)'}`;
     }
     const calls = (m.tool_calls ?? []).map((c: Json) => `CALLED ${asJson(c.function).name} ${line(asJson(c.function).arguments, 600)}`);
-    return [m.content && `${m.role === 'assistant' ? 'AGENT' : 'SECONDO'}: ${line(m.content, 2000)}`, ...calls].filter(Boolean).join('\n');
+    return [m.content && `${m.role === 'assistant' ? 'AGENT' : 'SYNOLO'}: ${line(m.content, 2000)}`, ...calls].filter(Boolean).join('\n');
   }).filter(Boolean);
   const kept: string[] = [];
   let left = most;

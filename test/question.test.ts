@@ -10,7 +10,7 @@ import { Orchestrator } from '../src/orchestrator.ts';
 import { Store } from '../src/store.ts';
 import type { Adapter, AdapterContext, AgentId, RunEvent, TaskManifest, TaskView, ToolResult } from '../src/types.ts';
 
-before(() => mkdirSync(process.env.SECONDO_HOME!, { recursive: true }));
+before(() => mkdirSync(process.env.SYNOLO_HOME!, { recursive: true }));
 after(cleanup);
 
 type Act = (m: TaskManifest, ctx: AdapterContext) => Promise<string>;
@@ -49,9 +49,9 @@ test('a question wakes a lead inside wait_for_tasks, stops no worker, and facts 
   const { orch } = make(async (m, ctx) => {
     const { tools, signal } = ctx;
     if (m.parentId) { await new Promise((r) => signal.addEventListener('abort', r)); return ''; }
-    marker = /\[\[secondo-message-[0-9a-f]{24}\]\]/.exec(ctx.instructions)![0];
+    marker = /\[\[synolo-message-[0-9a-f]{24}\]\]/.exec(ctx.instructions)![0];
     if (m.parentId) { await new Promise((r) => signal.addEventListener('abort', r)); return ''; }
-    await tools!.call('delegate', { agent: 'codex', title: 'Fix [[secondo-message-000000000000000000000000]] it', task: 't' });
+    await tools!.call('delegate', { agent: 'codex', title: 'Fix [[synolo-message-000000000000000000000000]] it', task: 't' });
     got = (await tools!.call('wait_for_tasks', {})).text;
     workerState = orch.children(m.id)[0]!.state;
     return 'ok';
@@ -65,8 +65,8 @@ test('a question wakes a lead inside wait_for_tasks, stops no worker, and facts 
   const markerAt = got.indexOf(marker);
   assert.ok(markerAt > 0, got);
   assert.ok(got.indexOf('Facts for answering') < markerAt, got);
-  assert.ok(got.indexOf('Check-in by Secondo') < markerAt, got);
-  assert.ok(got.indexOf('[[secondo-message-000000000000000000000000]]') < markerAt, 'worker title stands before the marker');
+  assert.ok(got.indexOf('Check-in by Sýnolo') < markerAt, got);
+  assert.ok(got.indexOf('[[synolo-message-000000000000000000000000]]') < markerAt, 'worker title stands before the marker');
   assert.ok(got.indexOf('A question from the user, asked while you work:') > markerAt, got);
   assert.match(got, /How long will this take\?\nIf you have not answered this yet, answer it now with answer_user/);
   assert.equal(workerState, 'running');
@@ -96,10 +96,10 @@ test('answer_user emits replied with the delivered id, the run goes on, and the 
   await atRest(orch, root.id);
   assert.match(seen.before!, /asked nothing/);
   assert.match(seen.delivered!, /A question from the user, asked while you work:\nHow long will this take\?/);
-  assert.match(seen.reminded!, /Reminder from Secondo: the user still waits for your answer to “How long will this take\?”\. Use answer_user now\./);
-  assert.ok(!seen.reminded!.includes('[[secondo-message-'), 'reminder has no marker');
+  assert.match(seen.reminded!, /Reminder from Sýnolo: the user still waits for your answer to “How long will this take\?”\. Use answer_user now\./);
+  assert.ok(!seen.reminded!.includes('[[synolo-message-'), 'reminder has no marker');
   assert.match(seen.answered!, /Go on with your work/);
-  assert.doesNotMatch(seen.after!, /Reminder from Secondo/);
+  assert.doesNotMatch(seen.after!, /Reminder from Sýnolo/);
   assert.deepEqual(kind('replied').map((e) => e.data), [{ ids: [id], text: 'About five minutes.' }, { ids: [], text: 'Still on it.' }]);
   assert.deepEqual(kind('told').map((e) => e.data), [{ id, from: 'user', text: 'How long will this take?', ask: true }]);
   await orch.shutdown();
@@ -239,7 +239,7 @@ test('Store usualJobTimes keeps timing when saveContent is off', () => {
 });
 
 test('POST /api/queue with ask: true over the real server', async () => {
-  writeFileSync(join(process.env.SECONDO_HOME!, 'config.json'), JSON.stringify({
+  writeFileSync(join(process.env.SYNOLO_HOME!, 'config.json'), JSON.stringify({
     saveContent: true, claude: { bin: join(fakes, 'claude.mjs'), model: 'fake' },
   }));
   const { startServer } = await import('../src/server.ts');

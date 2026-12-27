@@ -60,7 +60,7 @@ test('config keeps known keys of the right type and rejects bad values', () => {
   assert.equal((merge(DEFAULTS, { nope: 1, port: 'x', __proto__: { polluted: 1 } }) as any).nope, undefined);
   assert.equal(merge(DEFAULTS, { port: 'x' }).port, DEFAULTS.port);
   assert.equal(saveConfig(DEFAULTS, { claude: { model: 'haiku' } }).claude.model, 'claude-haiku-5-5');
-  assert.deepEqual(JSON.parse(readFileSync(join(process.env.SECONDO_HOME!, 'config.json'), 'utf8')), { claude: { model: 'claude-haiku-5-5' } }, 'only the change is saved');
+  assert.deepEqual(JSON.parse(readFileSync(join(process.env.SYNOLO_HOME!, 'config.json'), 'utf8')), { claude: { model: 'claude-haiku-5-5' } }, 'only the change is saved');
   assert.throws(() => saveConfig(DEFAULTS, { local: { models: [{ id: 'a', name: 'A', url: 'file:///etc' }] } }), /http/);
   assert.throws(() => saveConfig(DEFAULTS, { bench: { thresholdPct: 0 } }), /0.1 to 50/);
   assert.throws(() => saveConfig(DEFAULTS, { worktree: { branchPrefix: null } }), /cannot be empty/);
@@ -81,9 +81,9 @@ test('files are only shared from inside the project, and never secrets', async (
   symlinkSync(join(repo, '.env'), join(repo, 'secret-link'));
   assert.throws(() => checkedFile(repo, 'secret-link'), /secret/);
   const home = join(scratch, 'home');
-  mkdirSync(join(home, '.secondo'), { recursive: true });
-  writeFileSync(join(home, '.secondo', 'config.json'), 'private');
-  assert.throws(() => checkedFile(home, '.secondo/config.json', home), /private app data/);
+  mkdirSync(join(home, '.synolo'), { recursive: true });
+  writeFileSync(join(home, '.synolo', 'config.json'), 'private');
+  assert.throws(() => checkedFile(home, '.synolo/config.json', home), /private app data/);
   assert.deepEqual(await listFiles(repo), ['.env.example', 'a.txt']);
   symlinkSync(scratch, join(repo, 'out'));
   assert.equal(writablePath(repo, 'new/deep/file.txt'), join(repo, 'new/deep/file.txt'));

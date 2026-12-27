@@ -10,7 +10,7 @@ after(cleanup);
 // Whoever runs the tests may have no name set, or sign their commits.
 Object.assign(process.env, { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null' });
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
-const see = (dir: string) => repoView(dir, 'secondo');
+const see = (dir: string) => repoView(dir, 'synolo');
 /** A repository with a bare one to push to. The page takes only web and ssh addresses, so this one is set by hand. */
 function withRemote(name: string) {
   const dir = makeRepo(name);

@@ -428,7 +428,7 @@ export class Toolbox implements Tools {
   private address(raw: string): URL {
     let url: URL;
     try { url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`); } catch { throw new ManifestError(`${raw} is not an address.`); }
-    if (isLocalHost(url.hostname) && Number(url.port || 80) === this.o.port) throw new ManifestError('That is Secondo itself, which agents may not use.');
+    if (isLocalHost(url.hostname) && Number(url.port || 80) === this.o.port) throw new ManifestError('That is Sýnolo itself, which agents may not use.');
     return url;
   }
   private page(): Browser {

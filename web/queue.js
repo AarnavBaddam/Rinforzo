@@ -21,7 +21,7 @@ import { $, act, api, isOver, part, rootOf, state, ui } from './state.js';
  *   POST   /api/queue/resume     { threadId } go on after a pause, with the next one at once
  */
 
-const WHY = { stopped: 'You stopped the last message.', failed: 'The last message failed.', restarted: 'Secondo was restarted.', limit: 'They go out once the plan’s limit has reset.' };
+const WHY = { stopped: 'You stopped the last message.', failed: 'The last message failed.', restarted: 'Sýnolo was restarted.', limit: 'They go out once the plan’s limit has reset.' };
 export const canQueue = () => state.queue !== null;
 const mine = () => (state.thread && state.queue ? state.queue.items.filter((i) => i.threadId === state.thread.id) : []);
 

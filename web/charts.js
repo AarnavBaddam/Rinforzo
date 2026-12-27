@@ -64,7 +64,7 @@ export function dots(metrics, key, name) {
 const VERDICT = { pass: ['good', 'Within the limit'], fail: ['bad', 'Over the limit'], inconclusive: ['unsure', 'Too noisy to say'] };
 const METRIC = { decode: 'Write speed', prefill: 'Read speed', total: 'Total time' };
 
-/** Slowdown of Secondo against curl: a range and its median, with the limit marked. */
+/** Slowdown of Sýnolo against curl: a range and its median, with the limit marked. */
 export function comparison(report) {
   const { comparisons, thresholdPct } = report;
   const reach = Math.max(thresholdPct * 2, ...comparisons.flatMap((c) => c.intervalPct.map(Math.abs))) * 1.08;

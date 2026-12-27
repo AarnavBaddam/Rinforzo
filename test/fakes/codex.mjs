@@ -35,15 +35,15 @@ for await (const c of process.stdin) input += c;
 const out = (o) => console.log(JSON.stringify(o));
 out({ type: 'thread.started', thread_id: 't' });
 out({ type: 'turn.started' });
-// Secondo's own web search.
+// Sýnolo's own web search.
 if (input.startsWith('Search the web for:')) {
   out({ type: 'item.completed', item: { id: '0', type: 'agent_message', text: `A page | https://example.com/found | web=${args[args.indexOf('--web-search') + 1]}` } });
   out({ type: 'turn.completed', usage: {} });
   process.exit(0);
 }
-const url = /^mcp_servers\.secondo\.url="(.*)"$/m.exec(args.join('\n'))?.[1];
-if (/secondo-message-|[0-9a-f]{48}/.test(args.join(' '))) { console.error('a secret is in the arguments'); process.exit(4); }
-const results = url ? await runScript(input, connect(url, process.env.SECONDO_TOOLS)) : [];
+const url = /^mcp_servers\.synolo\.url="(.*)"$/m.exec(args.join('\n'))?.[1];
+if (/synolo-message-|[0-9a-f]{48}/.test(args.join(' '))) { console.error('a secret is in the arguments'); process.exit(4); }
+const results = url ? await runScript(input, connect(url, process.env.SYNOLO_TOOLS)) : [];
 if (input.includes('HANG')) await new Promise((r) => setTimeout(r, 60_000));
 if (input.includes('SLOWCRASH')) await new Promise((r) => setTimeout(r, 500));
 if (input.includes('CRASH')) { console.error('boom: it broke'); process.exit(3); }
@@ -51,7 +51,7 @@ if (input.includes('TURNFAIL')) { out({ type: 'turn.failed', error: { message: '
 console.log('this line is not json');
 out({ type: 'item.completed', item: { id: 'r', type: 'reasoning', text: 'SECRET-REASONING' } });
 out({ type: 'item.completed', item: { id: '0', type: 'agent_message', text: 'Looking now.' } });
-out({ type: 'item.started', item: { id: '1', type: 'mcp_tool_call', server: 'secondo', tool: 'read_file', status: 'in_progress' } });
-out({ type: 'item.completed', item: { id: '1', type: 'mcp_tool_call', server: 'secondo', tool: 'read_file', status: 'completed' } });
+out({ type: 'item.started', item: { id: '1', type: 'mcp_tool_call', server: 'synolo', tool: 'read_file', status: 'in_progress' } });
+out({ type: 'item.completed', item: { id: '1', type: 'mcp_tool_call', server: 'synolo', tool: 'read_file', status: 'completed' } });
 out({ type: 'item.completed', item: { id: '2', type: 'agent_message', text: results.length ? JSON.stringify(results) : `codex says ok${process.env.CODEX_API_KEY ? ' with a key' : ''}; args=${args.join(' ')}` } });
 out({ type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 5 } });
