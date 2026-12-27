@@ -41,8 +41,6 @@ export interface Config {
   web: boolean;
   worktree: { branchPrefix: string };
   browser: { bin: string; show: boolean };
-  /** How many at once. For local models that is `local.parallel`. */
-  concurrency: Record<Exclude<AgentId, 'local'>, number>;
   /** How much of a team's work each one gets, next to the others. The lead is told, and reminded. */
   workload: Record<AgentId, Workload>;
   /** Whether the lead may also hire a second agent of its own kind. */
@@ -51,6 +49,7 @@ export interface Config {
   autoContinue: boolean;
   /** How often a lead gets to see what its workers are doing, in minutes. */
   checkEveryMin: number;
+  /** Working-time limits in minutes. 0 is no limit. */
   taskTimeoutMin: number;
   runTimeoutMin: number;
   /** Prompts and outputs stay in memory only unless this is on. */
@@ -69,6 +68,8 @@ export interface Config {
   gitFolders: string[];
   /** Existing configs are seeded from recentProjects exactly once. */
   projectsSeeded: boolean;
+  /** Existing configs had their old forced time limits cleared to none, exactly once. */
+  timeLimitsReset: boolean;
 }
 
 export const DEFAULTS: Config = {
@@ -83,14 +84,14 @@ export const DEFAULTS: Config = {
   web: true,
   worktree: { branchPrefix: 'secondo' },
   browser: { bin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', show: false },
-  concurrency: { claude: 2, codex: 3 },
   // A model on this Mac costs nothing to run.
   workload: { claude: 'normal', codex: 'normal', local: 'more' },
   leadHelps: false,
   autoContinue: true,
   checkEveryMin: 3,
-  taskTimeoutMin: 15,
-  runTimeoutMin: 60,
+  // 0 is no limit.
+  taskTimeoutMin: 0,
+  runTimeoutMin: 0,
   saveContent: false,
   retentionDays: 30,
   telemetry: 'standard',
@@ -101,6 +102,7 @@ export const DEFAULTS: Config = {
   projects: [],
   gitFolders: [],
   projectsSeeded: false,
+  timeLimitsReset: false,
 };
 
 export function dataDir(): string {
@@ -151,9 +153,8 @@ const CHOICES: Record<string, readonly string[]> = {
   'claude.effort': EFFORTS, 'codex.effort': EFFORTS, 'local.effort': EFFORTS,
 };
 const RANGES: Record<string, [number, number]> = {
-  port: [1024, 65535], 'remote.port': [1024, 65535], checkEveryMin: [1, 30], taskTimeoutMin: [1, 240], runTimeoutMin: [1, 720], retentionDays: [1, 3650],
+  port: [1024, 65535], 'remote.port': [1024, 65535], checkEveryMin: [1, 30], taskTimeoutMin: [0, 10080], runTimeoutMin: [0, 10080], retentionDays: [1, 3650],
   'local.maxTokens': [16, 131072], 'local.idleMin': [0, 720], 'local.parallel': [0, 8], 'bench.runs': [2, 50], 'bench.maxTokens': [16, 4096], 'bench.thresholdPct': [0.1, 50],
-  'concurrency.claude': [1, 8], 'concurrency.codex': [1, 8],
 };
 
 function normalizeLegacyClaude(model: string): string {
@@ -220,10 +221,17 @@ export function loadConfig(): Config {
   if (typeof wish === 'number' && wish > 1 && old.parallel === undefined) (saved as Plain).local = { ...old, parallel: Math.min(Math.round(wish), 8) };
   const config = settle(merge(structuredClone(DEFAULTS), saved));
   // Seed once from the old recent list, including the empty case. The marker prevents a removed
-  // project from being reintroduced on the next launch.
-  if (!config.projectsSeeded) {
-    const projects = (isPlain(saved) && Object.hasOwn(saved, 'projects')) ? config.projects : config.recentProjects.filter((p) => existsSync(p) && (() => { try { return statSync(p).isDirectory(); } catch { return false; } })());
-    return saveConfig(config, { projects: [...new Set(projects)], projectsSeeded: true });
+  // project from being reintroduced on the next launch. The same way, clear the time limits a user
+  // was given before there was a choice: once, so a limit set after this stays.
+  if (!config.projectsSeeded || !config.timeLimitsReset) {
+    const patch: Record<string, unknown> = {};
+    if (!config.projectsSeeded) {
+      const projects = (isPlain(saved) && Object.hasOwn(saved, 'projects')) ? config.projects : config.recentProjects.filter((p) => existsSync(p) && (() => { try { return statSync(p).isDirectory(); } catch { return false; } })());
+      patch.projects = [...new Set(projects)];
+      patch.projectsSeeded = true;
+    }
+    if (!config.timeLimitsReset) { patch.taskTimeoutMin = 0; patch.runTimeoutMin = 0; patch.timeLimitsReset = true; }
+    return saveConfig(config, patch);
   }
   const bad = problems(config);
   if (bad.length) throw new Error(`${file()}: ${bad.join('; ')}`);
@@ -244,7 +252,10 @@ function changed(value: Plain, base: Plain): Plain {
 }
 
 export function saveConfig(current: Config, patch: unknown): Config {
+  // A file written by this version has had the old forced limits cleared, even on a fresh install
+  // where loadConfig never got to say so. Only a file from an older version is reset on load.
   const next = settle(merge(current, patch));
+  next.timeLimitsReset = true;
   const bad = problems(next);
   if (bad.length) throw new Error(bad.join('; '));
   const tmp = `${file()}.${process.pid}.tmp`;

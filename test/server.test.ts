@@ -110,9 +110,12 @@ test('a saved Anthropic key reaches Claude Code, and nobody else', async () => {
 });
 
 test('one agent failing or timing out does not hold up the rest', async () => {
+  // The limit is the user's setting now, not the lead's. The lead still asks for one; it is ignored.
+  await api.call('PATCH', '/api/config', { taskTimeoutMin: 0.01 });
   const { root, tasks } = await run({ prompt: lead([
     { agent: 'codex', task: 'CRASH' }, { agent: 'codex', task: 'HANG', timeout_minutes: 0.01 }, { agent: 'codex', task: 'TURNFAIL' }, { agent: 'local', task: 'hi' },
   ]) });
+  await api.call('PATCH', '/api/config', { taskTimeoutMin: 0 });
   assert.equal(root.state, 'completed');
   const by = (text: string) => tasks.find((t) => t.prompt === text)!;
   assert.equal(by('CRASH').state, 'failed');

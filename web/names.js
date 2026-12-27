@@ -28,7 +28,11 @@ export const nameOf = (t) => usedModel(t) ?? AGENT[t.agent].spoken.replace(/^./,
 /** What a run is doing, by name, and for how long. */
 export function clock(t) {
   const name = nameOf(t);
-  if (t.state === 'queued') return `Waiting for ${name === AGENT[t.agent].spoken.replace(/^./, (c) => c.toUpperCase()) ? AGENT[t.agent].spoken : name} to be free`;
+  if (t.state === 'queued') {
+    if (t.waitsFor === 'local') return 'Waiting for its turn on the local model';
+    if (t.waitsFor === 'full') return 'Waiting for another agent of the same team working on the real files';
+    return 'Waiting for its turn';
+  }
   const took = duration((t.endedAt ?? Date.now()) - (t.startedAt ?? t.createdAt)).replace(/\.\d s$/, ' s');
   if (isOver(t)) return `${name} ${t.state === 'completed' ? 'worked for' : 'stopped after'} ${took}`;
   return asksOf(t).length ? `${name} is waiting for you` : `${name} has been working for ${took}`;

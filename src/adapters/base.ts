@@ -26,8 +26,6 @@ export const clip = (text: unknown, max = 200): string => {
 
 /** How long an agent that runs as a command may wait for one tool call. Longer than any question stays open. */
 export const TOOL_WAIT_S = 7200;
-/** The most rounds of tool calls in one task, when Secondo holds the conversation itself. */
-export const MAX_TURNS = 200;
 
 export const addUsage = (a: Usage, b: Usage): Usage => ({
   inputTokens: (a.inputTokens ?? 0) + (b.inputTokens ?? 0), cachedInputTokens: (a.cachedInputTokens ?? 0) + (b.cachedInputTokens ?? 0), outputTokens: (a.outputTokens ?? 0) + (b.outputTokens ?? 0),

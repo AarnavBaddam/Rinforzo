@@ -5,7 +5,7 @@ import type { Config } from '../config.ts';
 import { activeModel, findModel, type Lease, type Models, type Seat } from '../models.ts';
 import { buildPrompt } from '../prompt.ts';
 import type { Adapter, AdapterContext, AdapterEvent, Health, Measured, Metric, TaskManifest, Usage } from '../types.ts';
-import { addUsage, asJson, checkResponse, HttpError, makeHandle, MAX_TURNS, clip, sse, toolRunner, withRetry, type Json } from './base.ts';
+import { addUsage, asJson, checkResponse, HttpError, makeHandle, clip, sse, toolRunner, withRetry, type Json } from './base.ts';
 
 let chip: string | undefined;
 export function hardware(): string {
@@ -414,7 +414,7 @@ export function localAdapter(config: () => Config, models: Models): Adapter {
               body: {
                 ...(wanted ? { model: wanted } : {}),
                 messages: content, max_tokens: room, ...requestOptions(info, local.thinking, m.effort ?? local.effort),
-                ...(tools.length ? { tools, tool_choice: turn < MAX_TURNS ? 'auto' : 'none' } : {}),
+                ...(tools.length ? { tools, tool_choice: 'auto' } : {}),
               },
             });
           });
@@ -431,7 +431,7 @@ export function localAdapter(config: () => Config, models: Models): Adapter {
         } finally { lease.release(); }
       }
       const cutShort = reply.finish === 'length';
-      const working = use && turn < MAX_TURNS;
+      const working = use;
       // Calls from a reply that was cut off are missing their end, so none of them is run.
       if (reply.calls.length && working && !cutShort) {
         if (reply.text.trim()) yield { type: 'message', text: reply.text.trim() };

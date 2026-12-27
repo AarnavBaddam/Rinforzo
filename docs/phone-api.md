@@ -142,7 +142,7 @@ One conversation. `:id` is its id, or that of any run in it.
       "workers": [
         {
           "id": "my4rgjyp571e23bb9b", "agent": "codex", "model": "gpt-6-luna", "title": "Look at a.txt", "role": "helper", "state": "completed",
-          "startedAt": 1798310196241, "endedAt": 1798310196296, "lastStep": null, "summary": "One line: one."
+          "startedAt": 1798310196241, "endedAt": 1798310196296, "waitsFor": null, "lastStep": null, "summary": "One line: one."
         }
       ],
       "feed": [
@@ -169,6 +169,7 @@ One conversation. `:id` is its id, or that of any run in it.
   - `error` is why it failed, in plain words, or null.
   - `limit` is set when a plan's limit stopped it: `{ "agent": "claude", "resetsAt": 1798320000000, "resume": true }`. `resetsAt` can be null. `resume`: it goes on by itself after that time.
   - `plan` is null when there is none.
+  - `waitsFor` of a worker is what it waits for while queued: `"local"` for its turn on the local model, `"full"` for another agent of the same team working on the real files, and null when it is not waiting on either. A cloud agent never waits for another chat, so it is never `"local"` for that reason.
   - `lastStep` of a worker is what it did last, up to 200 characters, and null once it is done. `summary` is its answer.
   - `saved` false: the user does not keep texts, and after a restart of Secondo they are gone. Then `prompt`, `answer` and the like are empty.
   - `auto` true: Secondo sent it by itself to go on after a limit. `prompt` is not from the user.

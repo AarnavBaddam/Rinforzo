@@ -109,6 +109,8 @@ The last two are off until you allow them, once, when you first pick them or in 
 
 **When an agent asks you something**, the run waits up to an hour, and the wait does not count against its time limit. Answer in the app, in the terminal, or with `secondo reply <id> yes`, `no` or `"your answer"`.
 
+**Time limits.** There is none by default: agents work until they are done. In Settings, under Time limits, you can turn on a limit for a whole run or for each delegated task. A limit that is turned on stops the agent at the end of it, and what it did until then is kept.
+
 Everything an agent starts is stopped when it finishes. Files that hold secrets, such as `.env` and private keys, are not shown to agents unless you give them full access.
 
 ## Your iPhone

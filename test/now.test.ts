@@ -171,7 +171,7 @@ test('whatever the timing, a message arrives exactly once: in a tool result, or 
     }
     if (Math.random() < 0.3) throw new Error('broke');
     return 'done';
-  }, { config: { concurrency: { claude: 8, codex: 8 } } });
+  }, { config: {} });
   const roots: TaskView[] = [];
   for (let n = 0; n < 60; n++) {
     const root = orch.startRun({ ...solo, prompt: `root ${n}` });
@@ -296,7 +296,7 @@ test('a lead that ignores its workers gets a report with whatever tool it uses, 
     got.over = (await tools!.call('message_task', { task_id, text: 'x' })).text;
     got.end = await use('wait_for_tasks');
     return 'ok';
-  });
+  }, { config: { taskTimeoutMin: 15 } });
   (orch as any).checkEvery = () => every;
   const root = orch.startRun({ prompt: 'x', mode: 'team', agent: 'claude', team: ['codex'], write: true, projectDir: makeRepo('looks-in') });
   await atRest(orch, root.id);
