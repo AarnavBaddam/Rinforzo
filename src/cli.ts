@@ -108,10 +108,10 @@ const need = (value: string | undefined, what: string): string => {
   if (!value?.trim()) throw new Usage(`Missing ${what}.`);
   return value;
 };
-const wholeNumber = (text: string | undefined, name: string): number | undefined => {
+const wholeNumber = (text: string | undefined, name: string, least = 1): number | undefined => {
   if (text === undefined) return undefined;
   const n = Number(text);
-  if (!Number.isInteger(n) || n < 1) throw new Usage(`${name} must be a whole number.`);
+  if (!Number.isInteger(n) || n < least) throw new Usage(`${name} must be a whole number.`);
   return n;
 };
 async function textArg(value: string | undefined): Promise<string> {
@@ -289,7 +289,7 @@ async function readSecret(prompt: string): Promise<string> {
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async serve() {
     if (await findServer()) throw new Error('The Rinforzo server is already running. Stop it with: rinforzo stop');
-    const server = await startServer({ port: wholeNumber(flags.port, '--port') });
+    const server = await startServer({ port: /* 0 takes any free one. */ wholeNumber(flags.port, '--port', 0) });
     say(`Rinforzo is running at http://127.0.0.1:${server.port}`);
     const stop = () => void server.close().then(() => process.exit(0));
     process.once('SIGINT', stop);
@@ -652,4 +652,6 @@ try {
   process.stderr.write(`${styleText('red', (error as Error).message, { stream: process.stderr })}\n`);
   if (error instanceof Usage) process.stderr.write('See: rinforzo --help\n');
   process.exitCode = error instanceof Usage ? 2 : 1;
+  // Its timers would keep a server that could not start alive, and the app waits for it to end before it tries another port.
+  if (command === 'serve') process.exit();
 }
