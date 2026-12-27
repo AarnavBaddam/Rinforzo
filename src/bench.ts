@@ -31,7 +31,7 @@ export interface BenchReport {
   sources: { prefill: Measured['source'] | null; decode: Measured['source'] | null };
 }
 
-/** The baseline: plain curl, with none of Secondo in the path. It times itself. */
+/** The baseline: plain curl, with none of Rinforzo in the path. It times itself. */
 async function direct(url: string, body: Json, info: RuntimeInfo, signal: AbortSignal): Promise<Metric> {
   if (signal.aborted) throw new Error('Cancelled');
   const { code, stdout, stderr } = await capture('/usr/bin/curl', [
@@ -122,7 +122,7 @@ export class Bench {
       // model writes.
       const firstLines = Array.from({ length: report.runs + 1 }, () => `Run ${randomBytes(4).toString('hex')}.\n`);
       const bodyFor = (run: number): Json => (info.kind === 'llama.cpp' ? body : { ...body, messages: [{ role: 'user', content: `${firstLines[run]}${benchPrompt(report.size)}` }] });
-      const secondo = async (run: number): Promise<Metric> => {
+      const rinforzo = async (run: number): Promise<Metric> => {
         let metric: Metric | null = null;
         for await (const e of chat({ url: local.url, body: bodyFor(run), signal, info: { ...info, sleeping: false }, contended: false, telemetry, timingOnly: true })) {
           // Same work a real task causes: every token goes out to whoever is watching.
@@ -130,18 +130,18 @@ export class Bench {
           if (e.type === 'metric') metric = e.metric;
         }
         if (!metric) throw new Error('The local model gave no answer.');
-        return { ...metric, arm: report.compare ? 'secondo' : 'bench' };
+        return { ...metric, arm: report.compare ? 'rinforzo' : 'bench' };
       };
       if (await isBusy(local.url)) throw new Error('Another program is using the local model. Try again when it is free, so the numbers are fair.');
-      await secondo(report.runs); // Warm-up: loads the model and is not counted.
+      await rinforzo(report.runs); // Warm-up: loads the model and is not counted.
 
-      const results: Record<'secondo' | 'direct', Metric[]> = { secondo: [], direct: [] };
-      const once = async (arm: 'secondo' | 'direct', run: number) => {
+      const results: Record<'rinforzo' | 'direct', Metric[]> = { rinforzo: [], direct: [] };
+      const once = async (arm: 'rinforzo' | 'direct', run: number) => {
         if (signal.aborted) throw new Error('Cancelled');
         if (await isBusy(local.url)) {
           report.notes.push('Another program used the local model during this benchmark, which can skew it.');
         }
-        const metric = arm === 'secondo' ? await secondo(run) : await direct(local.url, bodyFor(run), { ...info, sleeping: false }, signal);
+        const metric = arm === 'rinforzo' ? await rinforzo(run) : await direct(local.url, bodyFor(run), { ...info, sleeping: false }, signal);
         const saved = this.store.addMetric({ ...metric, benchId: report.id });
         this.orch.broadcast({ type: 'metric', metric: saved });
         // Store by run number, so both sides of a pair share an index.
@@ -151,11 +151,11 @@ export class Bench {
         push();
       };
       if (!report.compare) {
-        for (let run = 0; run < report.runs; run++) await once('secondo', run);
+        for (let run = 0; run < report.runs; run++) await once('rinforzo', run);
       } else if (info.kind === 'llama.cpp') {
         for (let run = 0; run < report.runs; run++) {
           // Swap the order each time, so warming up or heat affects both sides alike.
-          const order = run % 2 ? (['direct', 'secondo'] as const) : (['secondo', 'direct'] as const);
+          const order = run % 2 ? (['direct', 'rinforzo'] as const) : (['rinforzo', 'direct'] as const);
           for (const arm of order) await once(arm, run);
         }
       } else {
@@ -163,14 +163,14 @@ export class Bench {
         for (let pass = 0; pass < 2; pass++) {
           for (let run = 0; run < report.runs; run++) {
             // Swap the order each time, so warming up or heat affects both sides alike.
-            const order = run % 2 ? (['direct', 'secondo'] as const) : (['secondo', 'direct'] as const);
+            const order = run % 2 ? (['direct', 'rinforzo'] as const) : (['rinforzo', 'direct'] as const);
             await once(order[pass], run);
           }
         }
       }
       if (report.compare && info.kind !== 'llama.cpp') {
         for (let run = 0; run < report.runs; run++) {
-          const h = results.secondo[run];
+          const h = results.rinforzo[run];
           const d = results.direct[run];
           if (h && d && Math.abs((h.cachedTokens ?? 0) - (d.cachedTokens ?? 0)) > 0.05 * (h.promptTokens ?? 0)) {
             report.notes.push('The model server answered some prompts from its cache, so this comparison is not fair. Use more runs.');
@@ -192,17 +192,17 @@ export class Bench {
     }
   }
 
-  private summarize(report: BenchReport, r: Record<'secondo' | 'direct', Metric[]>): void {
+  private summarize(report: BenchReport, r: Record<'rinforzo' | 'direct', Metric[]>): void {
     const values = (list: Metric[], pick: (m: Metric) => number | undefined) => list.map(pick).filter((v): v is number => v !== undefined);
-    report.prefill = spread(values(r.secondo, (m) => m.prefillTps?.value));
-    report.decode = spread(values(r.secondo, (m) => m.decodeTps?.value));
-    report.ttft = spread(values(r.secondo, (m) => m.ttftMs?.value));
+    report.prefill = spread(values(r.rinforzo, (m) => m.prefillTps?.value));
+    report.decode = spread(values(r.rinforzo, (m) => m.decodeTps?.value));
+    report.ttft = spread(values(r.rinforzo, (m) => m.ttftMs?.value));
     // Label where the first measured rates came from, so estimated numbers are never mistaken for the server's own.
-    report.sources = { prefill: r.secondo[0]?.prefillTps?.source ?? null, decode: r.secondo[0]?.decodeTps?.source ?? null };
+    report.sources = { prefill: r.rinforzo[0]?.prefillTps?.source ?? null, decode: r.rinforzo[0]?.decodeTps?.source ?? null };
     if (!report.compare) return;
     // Only whole pairs count: while one side is still running, the two lists may not line up.
-    const pairs = r.secondo.flatMap((secondo, i) => (r.direct[i] ? [{ secondo, direct: r.direct[i] }] : []));
-    const hs = pairs.map((p) => p.secondo);
+    const pairs = r.rinforzo.flatMap((rinforzo, i) => (r.direct[i] ? [{ rinforzo, direct: r.direct[i] }] : []));
+    const hs = pairs.map((p) => p.rinforzo);
     const ds = pairs.map((p) => p.direct);
     // Rates are only comparable when both sides come from the runtime. Total time always is.
     const native = (list: Metric[], key: 'prefillTps' | 'decodeTps') => list.every((m) => m[key]?.source === 'runtime');

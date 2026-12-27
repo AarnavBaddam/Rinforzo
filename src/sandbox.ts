@@ -9,7 +9,7 @@ import { killGroup } from './proc.ts';
  * - Read: the system, installed toolchains and the project. Nothing else in the home folder, and no secrets.
  * - Write: the agent's worktree and a private temp folder. Never git's own files: a changed hook
  *   or config there would run later, outside this sandbox.
- * - Network: this Mac only, and not Secondo, or an agent could approve its own requests.
+ * - Network: this Mac only, and not Rinforzo, or an agent could approve its own requests.
  * - No other apps: `open`, AppleScript and launchd are all refused with the rest.
  */
 const PROFILE = `(version 1)
@@ -44,7 +44,7 @@ export interface Shell {
   gitDir: string | null;
   write: boolean;
   tmp: string;
-  /** Secondo's own port, which commands may not reach. */
+  /** Rinforzo's own port, which commands may not reach. */
   port: number;
   /** The same for the one its phones come in at. */
   phonePort?: number;
@@ -60,7 +60,7 @@ function xcodeBin(): string | null {
   return xcode;
 }
 
-/** A clean environment: Secondo's own may hold keys that a command has no business seeing. */
+/** A clean environment: Rinforzo's own may hold keys that a command has no business seeing. */
 function environment(shell: Shell, sandboxed: boolean): Record<string, string> {
   const home = homedir();
   const mine = (process.env.PATH ?? '').split(delimiter).filter((p) => p.startsWith('/') && !p.includes('/.claude/'));

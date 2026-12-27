@@ -62,7 +62,7 @@ export interface RunRequest {
   /** It comes from a phone. That only ever takes something away. */
   phone?: boolean;
 }
-/** What Secondo itself may add to a run. Never taken from a request. */
+/** What Rinforzo itself may add to a run. Never taken from a request. */
 interface Own { auto?: boolean }
 
 export interface DelegateRequest {
@@ -147,7 +147,7 @@ interface Live {
   toolCalls: number;
   activeTools: Set<string>;
   quietNoted: boolean;
-  /** Opens a real message in a tool result. Only this agent and Secondo know it. */
+  /** Opens a real message in a tool result. Only this agent and Rinforzo know it. */
   marker: string;
   inbox: Told[];
   /** Nothing can reach it any more, though its end may take a moment. */
@@ -169,7 +169,7 @@ const RESUME_GRACE_MS = 60_000;
 const RESUME_GUESS_MS = 60 * 60_000;
 /** Limits hit one after the other, with nothing finished in between, before it stops trying. */
 const RESUME_MOST = 6;
-/** Waiting for longer than this past the reset, with Secondo closed, means that the user has moved on. */
+/** Waiting for longer than this past the reset, with Rinforzo closed, means that the user has moved on. */
 const RESUME_STALE_MS = 24 * 60 * 60_000;
 const CONTINUE = 'The plan’s limit that stopped you has reset. Go on with the task from where you stopped. Check first what is already done, and do not do it twice.';
 /** The longest message that fits in a tool result, next to the result itself. */
@@ -239,7 +239,7 @@ export class Orchestrator {
     this.pools = new Pools((pool) => (pool === 'lead' ? 4 : pool.startsWith('full:') ? 1 : pool === 'local' ? this.localJobs() : this.config().concurrency[pool as 'claude' | 'codex']));
     for (const task of this.store.unfinished()) {
       const endedAt = Date.now();
-      const error = 'Secondo stopped while this was running.';
+      const error = 'Rinforzo stopped while this was running.';
       this.store.saveTask({
         ...task, state: 'failed', endedAt, asks: [],
         result: { status: 'failed', summary: '', artifacts: [], usage: {}, limit: null, timing: { queuedMs: 0, firstTokenMs: null, totalMs: endedAt - task.createdAt }, error },
@@ -439,7 +439,7 @@ export class Orchestrator {
     return live && TERMINAL.includes(live.view.state) ? live.inbox.filter((m) => m.from === 'lead').map((m) => m.text) : [];
   }
 
-  /** What Secondo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
+  /** What Rinforzo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
   private async withNews(live: Live, name: string, result: ToolResult, sent?: Promise<boolean>): Promise<ToolResult> {
     const { view, marker } = live;
     const news = await this.checkIn(live, result.ok && (name === 'check_tasks' || name === 'wait_for_tasks')).catch(() => '');
@@ -842,11 +842,11 @@ export class Orchestrator {
       workspace: null, asks: [], result: null, contentKept: true, using: null,
     };
     const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
-      marker: `[[secondo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 } };
+      marker: `[[rinforzo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 } };
     this.live.set(view.id, live);
     this.emit(view, 'queued', { role: view.role });
     this.changed(view);
-    live.done = this.execute(live, manifest).catch((error) => { console.error('secondo: task crashed', error); });
+    live.done = this.execute(live, manifest).catch((error) => { console.error('rinforzo: task crashed', error); });
     this.evict();
     return view;
   }

@@ -11,7 +11,7 @@ export const SETUP = {
   claude: { install: 'curl -fsSL https://claude.ai/install.sh | bash', signin: 'claude auth login' },
   codex: { install: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', signin: 'codex login' },
 };
-export const OPEN = process.env.SECONDO_OPEN ?? '/usr/bin/open';
+export const OPEN = process.env.RINFORZO_OPEN ?? '/usr/bin/open';
 
 /** Do one step in a Terminal window, where the user sees all of it and can answer what it asks. */
 export async function setUp(who: keyof typeof SETUP, what: 'install' | 'signin'): Promise<void> {
@@ -20,7 +20,7 @@ export async function setUp(who: keyof typeof SETUP, what: 'install' | 'signin')
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${who}-${what}.command`);
   const steps = what === 'install' ? `${install} && export PATH="$HOME/.local/bin:$PATH" && ${signin}` : signin;
-  writeFileSync(file, `#!/bin/zsh -l\nexport PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"\nclear\necho '${steps.replaceAll("'", `'\\''`)}'\necho\n${steps}\necho\necho 'Done. You can close this window and go back to Secondo.'\n`, { mode: 0o700 });
+  writeFileSync(file, `#!/bin/zsh -l\nexport PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"\nclear\necho '${steps.replaceAll("'", `'\\''`)}'\necho\n${steps}\necho\necho 'Done. You can close this window and go back to Rinforzo.'\n`, { mode: 0o700 });
   const { code, stderr } = await capture(OPEN, ['-a', 'Terminal', file]);
   if (code !== 0) throw new Error(`Terminal could not be opened. ${stderr}`.trim());
 }

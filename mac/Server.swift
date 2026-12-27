@@ -1,10 +1,10 @@
 import Foundation
 import Security
 
-/// The Secondo server this window shows: one that is already running, or one started here.
+/// The Rinforzo server this window shows: one that is already running, or one started here.
 @MainActor final class Server {
-  /// Where Secondo is inside this app.
-  static let resources = Bundle.main.resourceURL!.appendingPathComponent("secondo")
+  /// Where Rinforzo is inside this app.
+  static let resources = Bundle.main.resourceURL!.appendingPathComponent("rinforzo")
   static let node = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/node")
   static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
@@ -28,8 +28,8 @@ import Security
   }
 
   private var home: URL {
-    if let path = ProcessInfo.processInfo.environment["SECONDO_HOME"] { return URL(fileURLWithPath: path) }
-    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".secondo")
+    if let path = ProcessInfo.processInfo.environment["RINFORZO_HOME"] { return URL(fileURLWithPath: path) }
+    return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".rinforzo")
   }
 
   func start() async throws -> URL {
@@ -62,8 +62,8 @@ import Security
     var environment = ProcessInfo.processInfo.environment
     environment["PATH"] = await Task.detached { Server.userPath }.value
     // System Settings lists what agents may do on this Mac under this app.
-    environment["SECONDO_APP"] = "1"
-    environment["SECONDO_SIGNED"] = Server.signature
+    environment["RINFORZO_APP"] = "1"
+    environment["RINFORZO_SIGNED"] = Server.signature
     process.environment = environment
     process.terminationHandler = { [weak self] ended in
       DispatchQueue.main.async {
@@ -114,14 +114,14 @@ import Security
     guard let data = try? Data(contentsOf: home.appendingPathComponent("server.json")),
           let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let port = file["port"] as? Int,
           let url = URL(string: "http://127.0.0.1:\(port)"),
-          let answer = await call(url, "GET", "api/ping") as? [String: Any], answer["name"] as? String == "secondo" else { return nil }
+          let answer = await call(url, "GET", "api/ping") as? [String: Any], answer["name"] as? String == "rinforzo" else { return nil }
     return (url, answer["version"] as? String ?? "", (answer["pid"] as? NSNumber)?.int32Value ?? 0)
   }
 
   private func call(_ base: URL, _ method: String, _ path: String) async -> Any? {
     var request = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 3)
     request.httpMethod = method
-    request.setValue("1", forHTTPHeaderField: "x-secondo")
+    request.setValue("1", forHTTPHeaderField: "x-rinforzo")
     guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
     return try? JSONSerialization.jsonObject(with: data)
   }

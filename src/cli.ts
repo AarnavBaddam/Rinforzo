@@ -15,10 +15,10 @@ import { startServer, VERSION } from './server.ts';
 import type { Spread } from './stats.ts';
 import { AGENTS, AGENT_LABEL, TERMINAL, type AgentId, type AgentLimits, type Ask, type RunEvent, type Measured, type Metric, type TaskView } from './types.ts';
 
-const HELP = `secondo ${VERSION}: run a team of AI agents on one task, and measure your local model.
+const HELP = `rinforzo ${VERSION}: run a team of AI agents on one task, and measure your local model.
 
 Work
-  secondo run "<task>"            Claude leads, and delegates to the others
+  rinforzo run "<task>"            Claude leads, and delegates to the others
       -p, --project <folder>      Project to work in (default: this folder, if it is a git repo)
       -w, --write                 Let agents change code, each in its own git worktree
       -a, --app                   Let agents use a browser and simulators to check an app
@@ -29,42 +29,42 @@ Work
       -d, --detach                Start it and return at once
       --full                      Give agents full access: any file, any command, without asking
       --screen                    Let agents see your screen and use the mouse and keyboard
-  secondo ask <agent> "<task>"    One agent on its own (same options, plus -f <file> to share files)
-  secondo chat [agent]            Talk to one AI, back and forth (or to the team). /help shows how to switch
-  secondo runs                    Recent runs
-  secondo queue                   Messages waiting in each conversation
-  secondo show <id>               A run's timeline and answer
-  secondo cancel <id>             Stop a run or one of its tasks
-  secondo reply <id> yes|no       Allow or refuse something an agent asked for
-  secondo reply <id> "<text>"     Answer an agent's question
-  secondo diff <id>               The change an agent made
-  secondo apply <id>              Copy that change into your project
-  secondo discard <id>            Throw that change away (with full access: put the files back)
+  rinforzo ask <agent> "<task>"    One agent on its own (same options, plus -f <file> to share files)
+  rinforzo chat [agent]            Talk to one AI, back and forth (or to the team). /help shows how to switch
+  rinforzo runs                    Recent runs
+  rinforzo queue                   Messages waiting in each conversation
+  rinforzo show <id>               A run's timeline and answer
+  rinforzo cancel <id>             Stop a run or one of its tasks
+  rinforzo reply <id> yes|no       Allow or refuse something an agent asked for
+  rinforzo reply <id> "<text>"     Answer an agent's question
+  rinforzo diff <id>               The change an agent made
+  rinforzo apply <id>              Copy that change into your project
+  rinforzo discard <id>            Throw that change away (with full access: put the files back)
 
 Local models
-  secondo model                   List them, and see which is in use
-  secondo model <name>            Switch to one and load it
-  secondo model stop [name]       Free its memory
-  secondo model add "<name>" <address> [--start "<command>"] [--model <name on the server>]
-  secondo model remove <name>     Take it off the list (its files stay)
-  secondo bench                   Measure read and write speed
-      --compare                   Also check Secondo against plain curl
+  rinforzo model                   List them, and see which is in use
+  rinforzo model <name>            Switch to one and load it
+  rinforzo model stop [name]       Free its memory
+  rinforzo model add "<name>" <address> [--start "<command>"] [--model <name on the server>]
+  rinforzo model remove <name>     Take it off the list (its files stay)
+  rinforzo bench                   Measure read and write speed
+      --compare                   Also check Rinforzo against plain curl
       --size short|medium|long    Prompt length
       --runs <n>  --tokens <n>    How many runs, and tokens to write in each
-  secondo stats                   Recent measurements
+  rinforzo stats                   Recent measurements
 
 Usage
-  secondo limits                  How much of your Claude and ChatGPT plans is left
-  secondo usage [agent]           Tokens used in 24 hours, 7, 30 and 90 days, and what they would cost through the API
+  rinforzo limits                  How much of your Claude and ChatGPT plans is left
+  rinforzo usage [agent]           Tokens used in 24 hours, 7, 30 and 90 days, and what they would cost through the API
 
 Setup
-  secondo ui                      Open the dashboard
-  secondo agents                  Check each agent is ready
-  secondo mac                     See what agents may do on this Mac, and turn it on
-  secondo phone                   Whether your iPhone can connect, and which phones are paired
-  secondo config [key] [value]    Read or change a setting, for example: config claude.model sonnet
-  secondo secret openai           Use an OpenAI (or anthropic) API key instead of a plan (add --clear to remove it)
-  secondo serve | stop            Run the server here, or stop the background one
+  rinforzo ui                      Open the dashboard
+  rinforzo agents                  Check each agent is ready
+  rinforzo mac                     See what agents may do on this Mac, and turn it on
+  rinforzo phone                   Whether your iPhone can connect, and which phones are paired
+  rinforzo config [key] [value]    Read or change a setting, for example: config claude.model sonnet
+  rinforzo secret openai           Use an OpenAI (or anthropic) API key instead of a plan (add --clear to remove it)
+  rinforzo serve | stop            Run the server here, or stop the background one
 
 Add --json to most commands for machine-readable output.`;
 
@@ -80,7 +80,7 @@ process.stdout.on('error', () => process.exit(0)); // piped into something like 
 const secs = (ms: number | null | undefined) => (ms == null ? '-' : ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
 const STATE: Record<TaskView['state'], Style> = { queued: 'dim', running: 'cyan', completed: 'green', failed: 'red', cancelled: 'dim', timed_out: 'red' };
 const state = (t: TaskView) => paint(STATE[t.state], (t.asks.length ? 'needs you' : t.state.replace('_', ' ')).padEnd(10));
-const SOURCE: Record<Measured['source'], string> = { runtime: 'from the model server', client: 'timed by Secondo', estimated: 'estimate' };
+const SOURCE: Record<Measured['source'], string> = { runtime: 'from the model server', client: 'timed by Rinforzo', estimated: 'estimate' };
 const rate = (m: Measured | null, unit = 'tok/s') => (m ? `${m.source === 'estimated' ? '~' : ''}${m.value.toFixed(1)} ${unit} ${dim(`(${SOURCE[m.source]})`)}` : dim('unavailable'));
 
 class Usage extends Error {}
@@ -98,7 +98,7 @@ const { values: flags, positionals } = (() => {
       },
     });
   } catch (error) {
-    process.stderr.write(`${(error as Error).message}\nSee: secondo --help\n`);
+    process.stderr.write(`${(error as Error).message}\nSee: rinforzo --help\n`);
     process.exit(2);
   }
 })();
@@ -141,13 +141,13 @@ function eventLine(e: RunEvent): string | null {
     case 'tool_end': return d.ok ? null : dim(`that did not work${d.note ? `: ${d.note}` : ''}`);
     case 'delegated': return `asks ${who(d.to, 0)}${d.title ? `: ${d.title}` : ''}${d.full ? dim(' (full access)') : d.write ? dim(' (may change code)') : d.screen ? dim(' (your screen)') : d.app ? dim(' (app control)') : ''} ${dim(short(d.childId))}`;
     case 'worktree': return dim(`working in its own copy, on branch ${d.branch}`);
-    case 'ask': return paint('yellow', d.text ? `${ASKS[d.kind as Ask['kind']]} ${d.text}${d.reason ? `\n${' '.repeat(25)}${d.reason}` : ''}\n${' '.repeat(25)}secondo reply ${d.id} ${d.kind === 'question' ? '"..."' : 'yes|no'}` : 'needed an answer from you');
+    case 'ask': return paint('yellow', d.text ? `${ASKS[d.kind as Ask['kind']]} ${d.text}${d.reason ? `\n${' '.repeat(25)}${d.reason}` : ''}\n${' '.repeat(25)}rinforzo reply ${d.id} ${d.kind === 'question' ? '"..."' : 'yes|no'}` : 'needed an answer from you');
     case 'told': return d.from === 'lead' ? `hears from its lead${d.text ? `: ${d.text}` : ''}` : `${bold('you said')}${d.text ? `: ${d.text}` : ' something that was not saved'}`;
     case 'checked_in': return dim(`checked in on ${d.workers} ${d.workers === 1 ? 'worker' : 'workers'}${d.warnings ? `, ${d.warnings} ${d.warnings === 1 ? 'warning' : 'warnings'}` : ''}`);
     case 'answered': return dim(d.kind === 'question' ? (d.allowed === false ? 'you left it to the agent' : `you answered${d.text ? `: ${d.text}` : ''}`) : d.allowed ? 'you allowed it' : 'you said no');
     case 'screenshot': return d.label?.startsWith('the screen') ? null : dim(`took a picture${d.label ? ` of ${d.label}` : ''} (see it in the dashboard)`);
     case 'discarded': return dim(d.live ? 'files put back as they were' : 'change discarded');
-    case 'artifact': return `changed ${d.fileCount} ${d.fileCount === 1 ? 'file' : 'files'}${d.live ? ' in place' : ''} ${paint('green', `+${d.added}`)} ${paint('red', `-${d.removed}`)}  ${dim(`secondo diff ${short(e.taskId)}`)}`;
+    case 'artifact': return `changed ${d.fileCount} ${d.fileCount === 1 ? 'file' : 'files'}${d.live ? ' in place' : ''} ${paint('green', `+${d.added}`)} ${paint('red', `-${d.removed}`)}  ${dim(`rinforzo diff ${short(e.taskId)}`)}`;
     case 'conflict': return paint('yellow', `changed the same ${d.fileCount === 1 ? 'file' : 'files'} as ${d.otherAgent ?? 'another agent'}: ${(d.files ?? []).join(', ')}`);
     case 'applied': return paint('green', 'change applied to your project');
     case 'metric': return `read ${rate(d.prefillTps)}  write ${rate(d.decodeTps)}`;
@@ -167,11 +167,11 @@ const printEvent = (e: RunEvent) => {
 function printChanges(tasks: TaskView[]): void {
   const live = tasks.filter((t) => t.result?.artifacts.some((a) => a.live && !a.discarded));
   if (live.length) say(`\n${bold('Changed in your files')}`);
-  for (const t of live) say(`  ${who(t.agent)}${t.result!.artifacts[0]!.files.map((f) => f.path).join(', ')}\n${' '.repeat(15)}${dim(`secondo diff ${short(t.id)}   secondo discard ${short(t.id)} (puts them back)`)}`);
+  for (const t of live) say(`  ${who(t.agent)}${t.result!.artifacts[0]!.files.map((f) => f.path).join(', ')}\n${' '.repeat(15)}${dim(`rinforzo diff ${short(t.id)}   rinforzo discard ${short(t.id)} (puts them back)`)}`);
   const changed = tasks.filter((t) => t.result?.artifacts.some((a) => a.files.length && !a.applied && !a.discarded));
   if (!changed.length) return;
   say(`\n${bold('Changes waiting for you')} ${dim('(nothing in your project has been touched)')}`);
-  for (const t of changed) say(`  ${who(t.agent)}${t.title}\n${' '.repeat(15)}${dim(t.state === 'completed' ? `secondo diff ${short(t.id)}   secondo apply ${short(t.id)}   secondo discard ${short(t.id)}` : `unfinished, so it cannot be applied. It is in ${t.workspace?.path ?? 'its worktree'}`)}`);
+  for (const t of changed) say(`  ${who(t.agent)}${t.title}\n${' '.repeat(15)}${dim(t.state === 'completed' ? `rinforzo diff ${short(t.id)}   rinforzo apply ${short(t.id)}   rinforzo discard ${short(t.id)}` : `unfinished, so it cannot be applied. It is in ${t.workspace?.path ?? 'its worktree'}`)}`);
 }
 
 /**
@@ -241,7 +241,7 @@ async function follow(client: Client, begin: () => Promise<TaskView>, brief = fa
     if (m.type === 'event') seen(m.event);
     if (m.type === 'task' && m.task.id === root.id && TERMINAL.includes(m.task.state)) return end();
   }
-  throw new Error('Lost the connection to the Secondo server.');
+  throw new Error('Lost the connection to the Rinforzo server.');
 }
 
 const spreadLine = (name: string, s: Spread | null, unit: string, source?: Measured['source'] | null) =>
@@ -255,14 +255,14 @@ function printBench(r: BenchReport): void {
   say(spreadLine('Write', r.decode, 'tok/s', r.sources?.decode));
   say(spreadLine('First', r.ttft, 'ms   '));
   if (r.comparisons.length) {
-    say(`\n${bold('Secondo against plain curl')} ${dim(`(limit ${r.thresholdPct}%)`)}`);
+    say(`\n${bold('Rinforzo against plain curl')} ${dim(`(limit ${r.thresholdPct}%)`)}`);
     const name = { decode: 'Write', prefill: 'Read', total: 'Total' };
     const label = { pass: paint('green', 'within limit'), fail: paint('red', 'over limit'), inconclusive: paint('yellow', 'too noisy to say') };
     for (const c of r.comparisons) {
       const word = c.slowdownPct >= 0 ? 'slower' : 'faster';
       say(`  ${name[c.metric].padEnd(8)}${Math.abs(c.slowdownPct).toFixed(2).padStart(6)}% ${word}  ${dim(`95% range ${pct(c.intervalPct[0])} to ${pct(c.intervalPct[1])}`)}  ${label[c.verdict]}`);
     }
-    if (r.verdict === 'inconclusive') say(dim(`  More runs narrow the range: secondo bench --compare --runs ${Math.min(r.runs * 2, 50)}`));
+    if (r.verdict === 'inconclusive') say(dim(`  More runs narrow the range: rinforzo bench --compare --runs ${Math.min(r.runs * 2, 50)}`));
   }
   for (const note of r.notes) say(paint('yellow', `  ${note}`));
 }
@@ -288,19 +288,19 @@ async function readSecret(prompt: string): Promise<string> {
 
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async serve() {
-    if (await findServer()) throw new Error('The Secondo server is already running. Stop it with: secondo stop');
+    if (await findServer()) throw new Error('The Rinforzo server is already running. Stop it with: rinforzo stop');
     const server = await startServer({ port: wholeNumber(flags.port, '--port') });
-    say(`Secondo is running at http://127.0.0.1:${server.port}`);
+    say(`Rinforzo is running at http://127.0.0.1:${server.port}`);
     const stop = () => void server.close().then(() => process.exit(0));
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     // Force Quit gives the app no chance to stop this. Agents must not go on with no window to stop them from.
     const app = process.ppid;
-    if (process.env.SECONDO_APP) setInterval(() => { if (process.ppid !== app) stop(); }, 1000).unref();
+    if (process.env.RINFORZO_APP) setInterval(() => { if (process.ppid !== app) stop(); }, 1000).unref();
   },
   async stop() {
     const client = await findServer();
-    if (!client) return say('The Secondo server is not running.');
+    if (!client) return say('The Rinforzo server is not running.');
     await client.post('/api/shutdown');
     say('Stopped.');
   },
@@ -320,7 +320,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   async chat([agent = 'claude']) {
     const names: Record<string, string> = { claude: 'claude', codex: 'codex', local: 'local', team: 'team' };
     if (!names[agent]) throw new Usage(`Choose who to talk to: ${Object.keys(names).join(', ')}.`);
-    if (!process.stdin.isTTY) throw new Usage('chat needs a terminal. Use secondo ask instead.');
+    if (!process.stdin.isTTY) throw new Usage('chat needs a terminal. Use rinforzo ask instead.');
     const client = await connect();
     const may = await permissions(client);
     let to = agent;
@@ -358,11 +358,11 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const [mac, config] = await Promise.all([client.get<MacStatus>('/api/mac'), client.get<Config>('/api/config')]);
     if (flags.json) return json({ ...mac, allow: config.allow });
     const mark = (on: boolean | null) => (on ? paint('green', 'on ') : dim(on === null ? '?  ' : 'off'));
-    say(`${bold('You allow')} ${dim('(change with: secondo config allow.full true)')}\n  ${mark(config.allow.full)}  Full access\n  ${mark(config.allow.screen)}  Screen, mouse and keyboard\n`);
+    say(`${bold('You allow')} ${dim('(change with: rinforzo config allow.full true)')}\n  ${mark(config.allow.full)}  Full access\n  ${mark(config.allow.screen)}  Screen, mouse and keyboard\n`);
     say(`${bold('macOS allows')} ${dim(`(System Settings, Privacy & Security, for ${mac.app})`)}\n  ${mark(mac.accessibility)}  Accessibility: to use the mouse and keyboard\n  ${mark(mac.screen)}  Screen Recording: to see the screen\n  ${mark(mac.disk)}  Full Disk Access: optional, for Mail, Messages and other closed folders`);
     if ([mac.accessibility, mac.screen, mac.disk].includes(null)) say(dim('  ?    could not tell'));
-    if (mac.old.length) say(paint('yellow', '\nThose were on for an earlier version. Remove the old Secondo from each list with −, and add this one with +.'));
-    if (!mac.helper) say(paint('yellow', '\nUsing the screen needs the Secondo app. Build it with: npm run app'));
+    if (mac.old.length) say(paint('yellow', '\nThose were on for an earlier version. Remove the old Rinforzo from each list with −, and add this one with +.'));
+    if (!mac.helper) say(paint('yellow', '\nUsing the screen needs the Rinforzo app. Build it with: npm run app'));
   },
   async queue() {
     const value = await (await connect()).get<any>('/api/state').then((s) => s.queue);
@@ -377,7 +377,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   async runs() {
     const runs = await (await connect()).get<TaskView[]>('/api/runs');
     if (flags.json) return json(runs);
-    if (!runs.length) return say('No runs yet. Start one with: secondo run "<task>"');
+    if (!runs.length) return say('No runs yet. Start one with: rinforzo run "<task>"');
     for (const t of runs.slice(0, 30)) say(`${dim(short(t.id))}  ${state(t)} ${who(t.agent)}${dim(new Date(t.createdAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }))}  ${t.title}`);
   },
   async show([id]) {
@@ -386,7 +386,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const root = run.tasks.find((t) => !t.parentId) ?? run.tasks[0]!;
     say(`${bold(root.title)}  ${state(root)}\n`);
     run.events.forEach(printEvent);
-    if (!root.contentKept) say(dim('\nPrompts and answers were not saved. To keep them from now on: secondo config saveContent true'));
+    if (!root.contentKept) say(dim('\nPrompts and answers were not saved. To keep them from now on: rinforzo config saveContent true'));
     if (root.result?.summary) say(`\n${root.result.summary}`);
     printChanges(run.tasks);
   },
@@ -466,7 +466,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   async stats() {
     const metrics = await (await connect()).get<Metric[]>('/api/metrics');
     if (flags.json) return json(metrics);
-    if (!metrics.length) return say('Nothing measured yet. Try: secondo bench');
+    if (!metrics.length) return say('Nothing measured yet. Try: rinforzo bench');
     for (const m of metrics.slice(-20)) {
       say(`${dim(new Date(m.ts).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }))}  ${m.arm.padEnd(8)}${m.start.padEnd(8)}read ${rate(m.prefillTps)}  write ${rate(m.decodeTps)}  ${dim(`${m.promptTokens ?? '?'} in, ${m.outputTokens ?? '?'} out, ${secs(m.totalMs)}${m.contended ? ', shared' : ''}`)}`);
     }
@@ -493,13 +493,13 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
       const word: Record<ModelView['state'], string> = { ready: paint('green', 'loaded'.padEnd(9)), asleep: dim('asleep'.padEnd(9)), loading: paint('cyan', 'loading'.padEnd(9)), off: dim('off'.padEnd(9)) };
       for (const m of status.models) say(`${m.active ? paint('green', '●') : ' '} ${bold(m.id.padEnd(12))}${word[m.state]}${m.name}${m.copies > 1 ? ` (${m.copies} copies)` : ''}  ${dim(m.url)}${m.error ? `\n${' '.repeat(23)}${paint('red', m.error)}` : ''}`);
       say(`\n${status.specs.chip ? `${status.specs.chip}. ` : ''}${status.why} ${status.running || 'None'} loaded now.`);
-      return say(dim(`Switch with: secondo model <name>${status.possible > 1 ? `\nChange how many at once with: secondo config local.parallel <1 to ${status.possible}, or 0 for automatic>` : ''}`));
+      return say(dim(`Switch with: rinforzo model <name>${status.possible > 1 ? `\nChange how many at once with: rinforzo config local.parallel <1 to ${status.possible}, or 0 for automatic>` : ''}`));
     }
     if (what === 'add') {
       const [name, url] = rest;
       const id = need(name, 'a name for the model').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       await client.call('PATCH', '/api/config', { local: { models: [...status.models.map(plain), { id, name, url: need(url, 'the address of its server, such as http://127.0.0.1:8080'), start: flags.start ?? null, model: flags.model ?? null }] } });
-      return say(`Added. Switch to it with: secondo model ${id}`);
+      return say(`Added. Switch to it with: rinforzo model ${id}`);
     }
     if (what === 'remove') {
       const m = pick(rest.join(' '));
@@ -509,13 +509,13 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     if (what === 'stop') {
       const m = rest.length ? pick(rest.join(' ')) : status.models.find((x) => x.ours) ?? status.models.find((x) => x.active)!;
       if (m.state === 'off') return say(`${m.name} is not running.`);
-      if (!m.ours && !(await agree(`Secondo did not start ${m.name}. Stop it anyway?`))) return say(`Left ${m.name} running.${process.stdin.isTTY ? '' : ' Add --yes to stop it.'}`);
+      if (!m.ours && !(await agree(`Rinforzo did not start ${m.name}. Stop it anyway?`))) return say(`Left ${m.name} running.${process.stdin.isTTY ? '' : ' Add --yes to stop it.'}`);
       await client.post(`/api/local/${m.id}/stop`, { force: !m.ours });
       return say(`${m.name} is stopped.`);
     }
     const m = pick([what, ...rest].join(' '));
     try { await client.post(`/api/local/${m.id}/use`, { stopOthers: flags.yes === true }); } catch (error) {
-      if (!(error instanceof Refusal) || !error.data.inTheWay || !(await agree(`${error.data.inTheWay.name} is loaded, and Secondo did not start it. Stop it and switch?`))) throw error;
+      if (!(error instanceof Refusal) || !error.data.inTheWay || !(await agree(`${error.data.inTheWay.name} is loaded, and Rinforzo did not start it. Stop it and switch?`))) throw error;
       await client.post(`/api/local/${m.id}/use`, { stopOthers: true });
     }
     if (process.stdout.isTTY) process.stdout.write(dim(`Loading ${m.name}...`));
@@ -560,7 +560,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     if (models.size) say(`\n${bold('By model, 30 days')}`);
     for (const [name, rows] of [...models].sort((a, b) => total(b[1]).tokens - total(a[1]).tokens)) say(`  ${name.slice(0, 30).padEnd(32)}${size(total(rows).tokens).padStart(9)} ${dim(rows[0]!.source === 'local' ? 'on this Mac'.padStart(11) : rows.some((r) => r.usd === null) ? 'no price listed' : `$${total(rows).usd.toFixed(2)}`.padStart(11))}`);
     say(dim(`\nIncludes tokens read from the cache. Dollars are what this would cost through the API (list prices of ${report.prices.date}), not what you paid.`));
-    if (!report.history) say(dim('Only Secondo\'s own work is counted. To add your Claude Code and Codex sessions: secondo config countHistory true'));
+    if (!report.history) say(dim('Only Rinforzo\'s own work is counted. To add your Claude Code and Codex sessions: rinforzo config countHistory true'));
   },
   async agents() {
     const agents = await (await connect()).get('/api/agents');
@@ -570,7 +570,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
   async phone() {
     const remote = await (await connect()).get<RemoteStatus>('/api/remote');
     if (flags.json) return json(remote);
-    say(remote.running ? `${paint('green', 'On')}, at ${remote.hosts.join(' and ')}, port ${remote.port}.` : remote.error ? `${paint('red', 'Not running.')} ${remote.error}` : `Off. Turn it on with: secondo config remote.enabled true`);
+    say(remote.running ? `${paint('green', 'On')}, at ${remote.hosts.join(' and ')}, port ${remote.port}.` : remote.error ? `${paint('red', 'Not running.')} ${remote.error}` : `Off. Turn it on with: rinforzo config remote.enabled true`);
     if (remote.enabled) say(dim(remote.away ? 'It has an address in a private network, so it also works away from home.' : 'It works on the same Wi-Fi. Away from home it needs a private network such as Tailscale.'));
     say(`Phones may ${remote.full ? '' : 'not '}use full access.`);
     say(remote.devices.length ? `\n${bold('Paired phones')}` : '\nNo phone is paired. Pair one in the app, in Settings under Phone.');
@@ -588,7 +588,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const value = ['null', 'none', 'default'].includes(raw) ? null : typeof current === 'number' ? Number(raw) : typeof current === 'boolean' ? raw === 'true' : raw;
     if (typeof value === 'number' && !Number.isFinite(value)) throw new Usage(`${key} must be a number.`);
     if (typeof current === 'boolean' && raw !== 'true' && raw !== 'false') throw new Usage(`${key} must be true or false.`);
-    if (Array.isArray(current)) throw new Usage(path[1] === 'models' ? 'Change the list with: secondo model add, or secondo model remove' : `${key} is kept by Secondo itself.`);
+    if (Array.isArray(current)) throw new Usage(path[1] === 'models' ? 'Change the list with: rinforzo model add, or rinforzo model remove' : `${key} is kept by Rinforzo itself.`);
     if (current !== null && typeof current === 'object') throw new Usage(`${key} is a group. Set one of: ${Object.keys(current).map((k) => `${key}.${k}`).join(', ')}`);
     await client.call('PATCH', '/api/config', path.reduceRight<unknown>((v, k) => ({ [k]: v }), value));
     say(`${key} is now ${value ?? 'the default'}.${key === 'port' ? ' Restart the server to use it.' : ''}`);
@@ -611,7 +611,7 @@ const CONSENT = {
 async function consent(client: Client, what: 'full' | 'screen'): Promise<boolean> {
   if (!(await client.get<Config>('/api/config')).allow[what]) {
     say(CONSENT[what]);
-    if (!process.stdin.isTTY) throw new Error(`You have not allowed this yet. To allow it: secondo config allow.${what} true`);
+    if (!process.stdin.isTTY) throw new Error(`You have not allowed this yet. To allow it: rinforzo config allow.${what} true`);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question('Allow it? [y/N] ');
     rl.close();
@@ -639,7 +639,7 @@ async function launch(request: Record<string, unknown>): Promise<void> {
   };
   if (!flags.detach) { await follow(client, () => client.post<TaskView>('/api/runs', body)); return; }
   const task = await client.post<TaskView>('/api/runs', body);
-  if (flags.json) json(task); else say(`Started ${short(task.id)}. Follow it with: secondo show ${short(task.id)}`);
+  if (flags.json) json(task); else say(`Started ${short(task.id)}. Follow it with: rinforzo show ${short(task.id)}`);
 }
 
 const [command, ...args] = positionals;
@@ -650,6 +650,6 @@ try {
   else await commands[command]!(args);
 } catch (error) {
   process.stderr.write(`${styleText('red', (error as Error).message, { stream: process.stderr })}\n`);
-  if (error instanceof Usage) process.stderr.write('See: secondo --help\n');
+  if (error instanceof Usage) process.stderr.write('See: rinforzo --help\n');
   process.exitCode = error instanceof Usage ? 2 : 1;
 }

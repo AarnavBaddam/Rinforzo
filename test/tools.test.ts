@@ -12,11 +12,11 @@ import type { Answer, Ask } from '../src/types.ts';
 import { addWorktree, pruneWorktrees } from '../src/worktree.ts';
 import { teamTools } from '../src/team.ts';
 
-/** Something on this Mac that agents must not reach, standing in for Secondo itself. */
+/** Something on this Mac that agents must not reach, standing in for Rinforzo itself. */
 let forbidden: Server;
 let port = 0;
 before(async () => {
-  forbidden = createServer((_, res) => res.setHeader('access-control-allow-origin', '*').end('REACHED THE SECONDO'));
+  forbidden = createServer((_, res) => res.setHeader('access-control-allow-origin', '*').end('REACHED THE RINFORZO'));
   await new Promise<void>((r) => forbidden.listen(0, '127.0.0.1', r));
   port = (forbidden.address() as AddressInfo).port;
 });
@@ -25,8 +25,8 @@ after(() => { forbidden.close(); forbidden.closeAllConnections(); cleanup(); });
 let made = 0;
 async function box(t: { after(f: () => Promise<void>): void }, files: Record<string, string>, more: Partial<ToolboxOptions> = {}, answer: (a: Omit<Ask, 'id'>) => Answer = () => ({ allowed: false, text: '' })) {
   const repo = makeRepo(`p${++made}`, files);
-  const w = await addWorktree(repo, `secondo/t${made}`, `task${String(made).padStart(8, '0')}`);
-  const tmp = join(process.env.SECONDO_HOME!, 'tmp', `t${made}`);
+  const w = await addWorktree(repo, `rinforzo/t${made}`, `task${String(made).padStart(8, '0')}`);
+  const tmp = join(process.env.RINFORZO_HOME!, 'tmp', `t${made}`);
   const asked: Omit<Ask, 'id'>[] = [];
   const events: Record<string, unknown>[] = [];
   const pictures: Buffer[] = [];
@@ -90,14 +90,14 @@ test('commands work in the worktree, and are locked in there', async (t) => {
 
   const refused = await Promise.all([
     sh(`echo x > ${join(scratch, 'escape.txt')}`), sh('ls "$HOME"'), sh('echo bad > .git'), sh('git commit --allow-empty -m x'), sh('curl -sS -m 5 https://example.com'), sh(`curl -sS -m 5 http://127.0.0.1:${port}/`),
-    sh('open -a Calculator'), sh('launchctl submit -l secondo-test -- /usr/bin/true'), sh('osascript -e "tell application \\"Finder\\" to count windows"'),
+    sh('open -a Calculator'), sh('launchctl submit -l rinforzo-test -- /usr/bin/true'), sh('osascript -e "tell application \\"Finder\\" to count windows"'),
   ]);
   for (const r of refused) assert.match(r, /^FAILED Exit code/);
-  assert.ok(!refused.join().includes('REACHED THE SECONDO'));
+  assert.ok(!refused.join().includes('REACHED THE RINFORZO'));
   assert.ok(!existsSync(join(scratch, 'escape.txt')));
   assert.match(refused[0]!, /sandbox may have blocked/);
   assert.match(readFileSync(join(tree, '.git'), 'utf8'), /^gitdir: /);
-  assert.match(await sh('echo "[$OPENAI_API_KEY$SECRET_TEST]"'), /\[\]/, 'no secrets from Secondo\'s own environment');
+  assert.match(await sh('echo "[$OPENAI_API_KEY$SECRET_TEST]"'), /\[\]/, 'no secrets from Rinforzo\'s own environment');
   assert.equal(asked.length, 0, 'none of this needed the user');
 });
 
@@ -142,7 +142,7 @@ test('the command setting is obeyed', async (t) => {
 test('worktrees bring installed packages along, and clear away with their branch', async () => {
   const repo = makeRepo('packages', { '.gitignore': 'node_modules\n', 'a.txt': 'x' });
   execFileSync('/bin/sh', ['-c', 'mkdir -p node_modules/dep && echo "module.exports = 7" > node_modules/dep/index.js && echo changed > a.txt'], { cwd: repo });
-  const { workspace, dirty } = await addWorktree(repo, 'secondo/pk', 'taskpackages');
+  const { workspace, dirty } = await addWorktree(repo, 'rinforzo/pk', 'taskpackages');
   assert.equal(dirty, 1);
   assert.equal(readFileSync(join(workspace.path, 'node_modules/dep/index.js'), 'utf8'), 'module.exports = 7\n');
   assert.equal(readFileSync(join(workspace.path, 'a.txt'), 'utf8'), 'x', 'it starts from the last commit');
@@ -150,7 +150,7 @@ test('worktrees bring installed packages along, and clear away with their branch
   assert.ok(existsSync(workspace.path), 'one that a task still needs is kept');
   await pruneWorktrees(new Set());
   assert.ok(!existsSync(workspace.path));
-  assert.equal(execFileSync('git', ['branch', '--list', 'secondo/pk'], { cwd: repo, encoding: 'utf8' }), '');
+  assert.equal(execFileSync('git', ['branch', '--list', 'rinforzo/pk'], { cwd: repo, encoding: 'utf8' }), '');
   assert.ok(existsSync(join(repo, 'node_modules/dep/index.js')));
 });
 
@@ -175,6 +175,6 @@ test('the browser works a local page, and goes nowhere else without permission',
   assert.ok(pictures[0]!.length > 2000);
   assert.match(await use('browser_open', { url: 'https://example.com', reason: 'to look' }), /^FAILED The user did not allow this/);
   assert.deepEqual(asked, [{ kind: 'site', text: 'example.com', reason: 'Its reason: to look.' }]);
-  assert.match(await use('browser_open', { url: `http://127.0.0.1:${port}/` }), /^FAILED That is Secondo itself/);
+  assert.match(await use('browser_open', { url: `http://127.0.0.1:${port}/` }), /^FAILED That is Rinforzo itself/);
   assert.match(await use('browser_open', { url: 'file:///etc/hosts' }), /^FAILED Only http and https/);
 });

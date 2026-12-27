@@ -32,7 +32,7 @@ import UserNotifications
     page.asked = { [weak self, unowned page] what, about in await self?.answer(what, about, for: page) }
     return page
   }
-  /// The part that works the screen refuses Secondo's windows. This holds also when one comes up while an agent is typing.
+  /// The part that works the screen refuses Rinforzo's windows. This holds also when one comes up while an agent is typing.
   private func refuseAgents() {
     NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .scrollWheel]) { event in
       // The mark that screen.swift puts on everything it does.
@@ -48,13 +48,13 @@ import UserNotifications
         page.show(url)
         small?.show(url, at: "#/skydive")
       }
-      catch { page.say("Secondo could not start", error.localizedDescription, button: "Try again") }
+      catch { page.say("Rinforzo could not start", error.localizedDescription, button: "Try again") }
     }
   }
   /// Once or twice may be bad luck. More often, say so instead of trying forever.
   private func restart() {
     restarts = restarts.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
-    if restarts.count <= 3 { open() } else { page.say("Secondo keeps stopping", "Its log is ~/.secondo/server.log", button: "Try again") }
+    if restarts.count <= 3 { open() } else { page.say("Rinforzo keeps stopping", "Its log is ~/.rinforzo/server.log", button: "Try again") }
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -86,7 +86,7 @@ import UserNotifications
 
   /// Quit and come back: macOS shows a running app some permissions only after that.
   private func reopen() async -> [String: Any] {
-    guard let count = await server.wouldStop() else { return ["ok": false, "error": "Secondo's server does not answer, so it is not known whether agents are working. Try again in a moment."] }
+    guard let count = await server.wouldStop() else { return ["ok": false, "error": "Rinforzo's server does not answer, so it is not known whether agents are working. Try again in a moment."] }
     guard count == 0 else { return ["ok": false, "error": "Agents are still working, and reopening would stop them. Try again when they are done."] }
     reopening = true
     // After the page has its answer, and from a timer: called from the main queue, quitting would wait for that queue forever.
@@ -97,7 +97,7 @@ import UserNotifications
   private func openAgain() {
     let wait = Process()
     wait.executableURL = URL(fileURLWithPath: "/bin/sh")
-    let home = ProcessInfo.processInfo.environment["SECONDO_HOME"].map { ["--env", "SECONDO_HOME=\($0)"] } ?? []
+    let home = ProcessInfo.processInfo.environment["RINFORZO_HOME"].map { ["--env", "RINFORZO_HOME=\($0)"] } ?? []
     wait.arguments = ["-c", "while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open -n \"$@\"", String(ProcessInfo.processInfo.processIdentifier)] + home + [Bundle.main.bundlePath]
     wait.standardInput = FileHandle.nullDevice
     wait.standardOutput = FileHandle.nullDevice
@@ -138,7 +138,7 @@ import UserNotifications
       small = connect(Page(small: true))
       small!.show(url, at: place ?? "#/skydive")
     }
-    // Hidden with the rest of Secondo: a window of a hidden app stays out of sight.
+    // Hidden with the rest of Rinforzo: a window of a hidden app stays out of sight.
     if NSApp.isHidden { NSApp.unhideWithoutActivation() }
     if small!.window.isMiniaturized { small!.window.deminiaturize(nil) }
     small!.window.makeKeyAndOrderFront(nil)
@@ -168,20 +168,20 @@ import UserNotifications
   @objc private func smaller() { web.pageZoom = max(web.pageZoom - 0.1, 0.6) }
   @objc private func actualSize() { web.pageZoom = 1 }
 
-  private var command: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/secondo") }
-  /// The same secondo from the terminal. An existing one is never replaced.
+  private var command: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/rinforzo") }
+  /// The same rinforzo from the terminal. An existing one is never replaced.
   @objc private func installCommand() {
     let alert = NSAlert()
     let files = FileManager.default
     if (try? files.attributesOfItem(atPath: command.path)) != nil {
-      alert.messageText = "The secondo command is already there"
-      alert.informativeText = "It is at ~/.local/bin/secondo and was left as it is."
+      alert.messageText = "The rinforzo command is already there"
+      alert.informativeText = "It is at ~/.local/bin/rinforzo and was left as it is."
     } else {
       do {
         try files.createDirectory(at: command.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try files.createSymbolicLink(at: command, withDestinationURL: Server.resources.appendingPathComponent("bin/secondo"))
-        alert.messageText = "The secondo command is ready"
-        alert.informativeText = "Open a new terminal window and type: secondo\n\nIf it is not found, add ~/.local/bin to your PATH."
+        try files.createSymbolicLink(at: command, withDestinationURL: Server.resources.appendingPathComponent("bin/rinforzo"))
+        alert.messageText = "The rinforzo command is ready"
+        alert.informativeText = "Open a new terminal window and type: rinforzo\n\nIf it is not found, add ~/.local/bin to your PATH."
       } catch {
         alert.messageText = "The command could not be installed"
         alert.informativeText = error.localizedDescription
@@ -213,10 +213,10 @@ import UserNotifications
       + (mine ? [] : [item("\(Shortcut.name) is taken by macOS or another app", nil)])
     let windows = menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize), "m"), item("Zoom", #selector(NSWindow.performZoom)), .separator(), item("Bring All to Front", #selector(NSApplication.arrangeInFront))])
     let parts = [
-      menu("Secondo", [
-        item("About Secondo", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(), item("Settings…", nil, ",", page: "settings"), item("Install Terminal Command…", #selector(installCommand)), .separator(),
-        item("Hide Secondo", #selector(NSApplication.hide), "h"), item("Hide Others", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]), item("Show All", #selector(NSApplication.unhideAllApplications)), .separator(),
-        item("Quit Secondo", #selector(NSApplication.terminate), "q")]),
+      menu("Rinforzo", [
+        item("About Rinforzo", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(), item("Settings…", nil, ",", page: "settings"), item("Install Terminal Command…", #selector(installCommand)), .separator(),
+        item("Hide Rinforzo", #selector(NSApplication.hide), "h"), item("Hide Others", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]), item("Show All", #selector(NSApplication.unhideAllApplications)), .separator(),
+        item("Quit Rinforzo", #selector(NSApplication.terminate), "q")]),
       menu("File", [item("New Task", nil, "n", page: "new"), item("Search…", nil, "k", page: "find"), .separator(), item("Close Window", #selector(NSWindow.performClose), "w")]),
       menu("Edit", [
         item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),

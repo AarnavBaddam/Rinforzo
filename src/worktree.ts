@@ -41,16 +41,16 @@ export async function addWorktree(projectDir: string, branch: string, id: string
   let base = repo.head;
   if (included.length) {
     // Committed on the agent's own branch, so that its change holds only what it does itself.
-    await git(path, ['-c', 'user.name=Secondo', '-c', 'user.email=secondo@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Earlier changes in this conversation']);
+    await git(path, ['-c', 'user.name=Rinforzo', '-c', 'user.email=rinforzo@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Earlier changes in this conversation']);
     base = (await git(path, ['rev-parse', 'HEAD'])).trim();
   }
   const gitDir = resolve(root, (await git(root, ['rev-parse', '--git-common-dir'])).trim());
   return { workspace: { path, branch, base }, cwd: join(path, relative(root, realpathSync(projectDir))), gitDir, dirty: repo.dirty, included };
 }
 
-/** Remove an agent's worktree and branch. Only ever touches worktrees Secondo made. */
+/** Remove an agent's worktree and branch. Only ever touches worktrees Rinforzo made. */
 export async function removeWorktree(w: { path: string; branch?: string }): Promise<void> {
-  if (!resolve(w.path).startsWith(home() + '/')) throw new Error('That is not one of Secondo\'s worktrees.');
+  if (!resolve(w.path).startsWith(home() + '/')) throw new Error('That is not one of Rinforzo\'s worktrees.');
   if (!existsSync(w.path)) return;
   let main: string | null = null;
   let branch = w.branch;

@@ -50,7 +50,7 @@ for scale in [1, 2] {
     c.move(to: CGPoint(x: 290, y: 212)); c.addLine(to: CGPoint(x: 350, y: 212)); c.strokePath()
     c.move(to: CGPoint(x: 336, y: 226)); c.addLine(to: CGPoint(x: 350, y: 212)); c.addLine(to: CGPoint(x: 336, y: 198)); c.strokePath()
     NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
-    let text = NSAttributedString(string: "Drag Secondo to Applications", attributes: [.font: NSFont.systemFont(ofSize: 19, weight: .semibold), .foregroundColor: NSColor(cgColor: color(0x18181b))!])
+    let text = NSAttributedString(string: "Drag Rinforzo to Applications", attributes: [.font: NSFont.systemFont(ofSize: 19, weight: .semibold), .foregroundColor: NSColor(cgColor: color(0x18181b))!])
     text.draw(at: NSPoint(x: (640 - text.size().width) / 2, y: 322))
   }
 }

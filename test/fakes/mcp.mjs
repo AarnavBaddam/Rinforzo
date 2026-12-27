@@ -1,4 +1,4 @@
-// Calls Secondo's tools over MCP, the way the real agents' own clients do.
+// Calls Rinforzo's tools over MCP, the way the real agents' own clients do.
 export function connect(url, token) {
   let id = 0;
   const rpc = async (method, params) => {
