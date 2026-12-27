@@ -10,7 +10,7 @@ const SAFE: Record<string, readonly string[]> = {
   tool_start: ['id', 'name'], tool_end: ['id', 'ok', 'denied'], delegated: ['childId', 'to', 'write', 'app', 'full', 'screen'],
   worktree: ['branch'], ask: ['id', 'kind'], answered: ['id', 'kind', 'allowed'], screenshot: [], artifact: ['kind', 'fileCount', 'added', 'removed', 'live'],
   conflict: ['otherTaskId', 'fileCount'], applied: ['fileCount'], discarded: ['live'], metric: ['prefillTps', 'decodeTps', 'ttftMs'],
-  told: ['id', 'from'], checked_in: ['workers', 'warnings'], retry: ['attempt'], note: [], error: [], completed: ['usage', 'totalMs'], failed: ['totalMs'],
+  told: ['id', 'from', 'ask'], replied: ['ids'], checked_in: ['workers', 'warnings'], retry: ['attempt'], note: [], error: [], completed: ['usage', 'totalMs'], failed: ['totalMs'],
   cancelled: ['totalMs'], timed_out: ['totalMs'],
 };
 
@@ -160,6 +160,19 @@ export class Store {
       for (const [threadId, value] of Object.entries(paused)) pause.run(threadId, JSON.stringify(value));
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+  }
+
+  /** Recent finished delegated jobs, newest first. Kept even without saveContent: timing survives taskWithoutContent. */
+  usualJobTimes(): { agent: TaskView['agent']; writes: boolean; count: number; medianMs: number; p80Ms: number }[] {
+    const rows = this.db.prepare(`SELECT json_extract(view, '$.agent') AS agent, json_extract(view, '$.permissions.write') AS writes, json_extract(view, '$.result.timing.totalMs') AS totalMs FROM tasks WHERE json_extract(view, '$.parentId') IS NOT NULL AND json_extract(view, '$.state') = 'completed' AND json_extract(view, '$.result.timing.totalMs') IS NOT NULL ORDER BY created_at DESC LIMIT 200`).all() as unknown as { agent: TaskView['agent']; writes: boolean; totalMs: number }[];
+    const groups = new Map<string, { agent: TaskView['agent']; writes: boolean; times: number[] }>();
+    for (const r of rows) {
+      const key = `${r.agent}|${r.writes}`;
+      const g = groups.get(key) ?? { agent: r.agent, writes: !!r.writes, times: [] };
+      g.times.push(r.totalMs); groups.set(key, g);
+    }
+    const at = (sorted: number[], q: number) => sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)]!;
+    return [...groups.values()].map((g) => { const sorted = [...g.times].sort((a, b) => a - b); return { agent: g.agent, writes: g.writes, count: sorted.length, medianMs: at(sorted, 0.5), p80Ms: at(sorted, 0.8) }; });
   }
 
   addMetric(metric: Metric): Metric {

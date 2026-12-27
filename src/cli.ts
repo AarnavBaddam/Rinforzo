@@ -142,6 +142,7 @@ function eventLine(e: RunEvent): string | null {
     case 'delegated': return `asks ${who(d.to, 0)}${d.title ? `: ${d.title}` : ''}${d.full ? dim(' (full access)') : d.write ? dim(' (may change code)') : d.screen ? dim(' (your screen)') : d.app ? dim(' (app control)') : ''} ${dim(short(d.childId))}`;
     case 'worktree': return dim(`working in its own copy, on branch ${d.branch}`);
     case 'ask': return paint('yellow', d.text ? `${ASKS[d.kind as Ask['kind']]} ${d.text}${d.reason ? `\n${' '.repeat(25)}${d.reason}` : ''}\n${' '.repeat(25)}secondo reply ${d.id} ${d.kind === 'question' ? '"..."' : 'yes|no'}` : 'needed an answer from you');
+    case 'replied': return paint('green', `answered${d.text ? `: ${d.text}` : ''}`);
     case 'told': return d.from === 'lead' ? `hears from its lead${d.text ? `: ${d.text}` : ''}` : `${bold('you said')}${d.text ? `: ${d.text}` : ' something that was not saved'}`;
     case 'checked_in': return dim(`checked in on ${d.workers} ${d.workers === 1 ? 'worker' : 'workers'}${d.warnings ? `, ${d.warnings} ${d.warnings === 1 ? 'warning' : 'warnings'}` : ''}`);
     case 'answered': return dim(d.kind === 'question' ? (d.allowed === false ? 'you left it to the agent' : `you answered${d.text ? `: ${d.text}` : ''}`) : d.allowed ? 'you allowed it' : 'you said no');

@@ -50,7 +50,7 @@ The only address without a token. Up to 8 KB.
 {
   "token": "3f9c1e7a5b2d4860c8e1f3a7b9d2046e5c7a1b3d9f8e2c4061a7b5d3e9f0c2a4",
   "device": { "id": "a59be9f4ae56", "name": "Anna’s iPhone" },
-  "mac": { "name": "Anna’s Mac", "version": "0.10.0" }
+  "mac": { "name": "Anna’s Mac", "version": "0.11.0" }
 }
 ```
 
@@ -78,7 +78,7 @@ Everything for the first screen.
 
 ```json
 {
-  "version": "0.10.0",
+  "version": "0.11.0",
   "mac": "Anna’s Mac",
   "busy": 1,
   "agents": {
@@ -178,6 +178,7 @@ One conversation. `:id` is its id, or that of any run in it.
   - `step`: its plan, or a step that is finished.
   - `note`: anything else, such as a question, an answer to one or a change to the files.
   - `told`: a message it got while at work. With `worker` null it is from the user, to be drawn like a message of theirs. With a worker it is from the lead.
+  - `replied`: the agent answered a question the user asked while it worked, as a `message` line with its text. The `answer_user` tool call itself is hidden, as `ask_user` is. Phones do not ask questions themselves; `ask` is not passed through.
 - `queue`: messages that wait, in the order they go out: `{ "id": "my4rgnhl5ffaf20cfa", "prompt": "Then run the tests", "sending": false }`. `sending` true: it goes to the agent at its next step.
 - `paused` is null, or why the queue does not go on by itself: `stopped`, `failed`, `restarted`, `limit` (goes on after it) or `blocked`. `pausedBecause` says it in a sentence.
 - Each text is cut at 20,000 characters, with `[cut: N more characters]` on a line of its own at the end.

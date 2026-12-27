@@ -28,7 +28,7 @@ import { pruneUndo, readUndoFiles, undoDir } from './undo.ts';
 import { Meter } from './usage.ts';
 import { pruneWorktrees } from './worktree.ts';
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 const WEB = join(import.meta.dirname, '../web');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 export const serverFile = () => join(dataDir(), 'server.json');

@@ -5,11 +5,11 @@ const TOOL = {
   read_file: ['Read', 'read', 'file'], list_files: ['Listed files', 'list files', 'folder'], search: ['Searched for', 'search for', 'search'], edit_file: ['Edited', 'edit', 'edit'], write_file: ['Wrote', 'write', 'edit'], delete_file: ['Deleted', 'delete', 'trash'],
   run_command: ['Ran', 'run', 'terminal'], check_command: ['Checked on', 'check on', 'terminal'], browser_open: ['Opened', 'open', 'globe'], browser_look: ['Looked at the page', 'look at the page', 'globe'], browser_click: ['Clicked', 'click', 'globe'],
   browser_type: ['Filled in', 'fill in', 'globe'], browser_screenshot: ['Took a picture', 'take a picture', 'eye'], simulator_start: ['Started a simulator', 'start a simulator', 'phone'], simulator_install: ['Installed', 'install', 'phone'],
-  simulator_launch: ['Launched', 'launch', 'phone'], simulator_open_url: ['Opened in the simulator', 'open in the simulator', 'phone'], simulator_screenshot: ['Took a picture', 'take a picture', 'eye'], ask_user: ['Asked you', 'ask you', 'chat'],
+  simulator_launch: ['Launched', 'launch', 'phone'], simulator_open_url: ['Opened in the simulator', 'open in the simulator', 'phone'], simulator_screenshot: ['Took a picture', 'take a picture', 'eye'], answer_user: ['Answered you', 'answer you', 'chat'], ask_user: ['Asked you', 'ask you', 'chat'],
   find_files: ['Looked for files:', 'look for files:', 'search'], web_search: ['Searched the web for', 'search the web for', 'search'], web_fetch: ['Read', 'read', 'globe'], screen_look: ['Looked at the screen', 'look at the screen', 'screen'], screen_do: ['Used the screen:', 'finish on the screen:', 'screen'],
 };
 /** When these work, an event of their own says so. */
-const SPEAKS = ['browser_screenshot', 'simulator_screenshot', 'ask_user'];
+const SPEAKS = ['browser_screenshot', 'simulator_screenshot', 'ask_user', 'answer_user'];
 
 /** Tool calls with how they ended. One that had to ask first is shown after the answer, so the order makes sense. */
 export function toolCalls(events) {
@@ -43,11 +43,19 @@ export function speaks(e, calls) {
     }
     case 'told': case 'checked_in': return true;
     case 'screenshot': return !d.label?.startsWith('the screen');
-    default: return ['plan', 'step_done', 'delegated', 'worktree', 'ask', 'answered', 'artifact', 'conflict', 'applied', 'discarded', 'retry', 'completed', 'failed', 'timed_out', 'cancelled'].includes(e.kind);
+    default: return ['plan', 'step_done', 'delegated', 'worktree', 'ask', 'answered', 'artifact', 'conflict', 'applied', 'discarded', 'retry', 'completed', 'failed', 'timed_out', 'cancelled', 'replied'].includes(e.kind);
   }
 }
 /** Names a step for `keyed`. It changes when the call it tells about ends, since the words do too. */
-export const stepKey = (e, calls) => `${e.seq}${e.kind === 'tool_start' && callOf(e, calls)?.end ? '+' : ''}${e.times ? `x${e.times}` : ''}`;
+export const stepKey = (e, calls, waiting = false) => `${e.seq}${e.kind === 'tool_start' && callOf(e, calls)?.end ? '+' : ''}${e.times ? `x${e.times}` : ''}${waiting ? 'w' : ''}`;
+/** The ids a `replied` event has answered. */
+export const answeredIds = (events) => new Set(events.flatMap((e) => e.kind === 'replied' ? e.data.ids ?? [] : []));
+/** A question from the user, drawn like a message the user sent meanwhile. */
+export const isQuestion = (e) => isTold(e) && e.data.ask === true;
+/** An answer from the agent, at its own place in the steps. */
+export const isAnswer = (e) => e.kind === 'replied';
+/** Still waiting: a question, the run still going, and no `replied` has its id yet. */
+export const waitingFor = (e, events, over) => isQuestion(e) && !over && !answeredIds(events).has(e.data.id);
 /** Is it something the user said while the agents worked? The conversation shows it as what it is, a message. */
 export const isTold = (e) => e.kind === 'told' && e.data.from === 'user';
 /** Check-ins that follow each other become one line, so that a long wait does not fill the feed. */
@@ -87,6 +95,7 @@ export function describe(e, calls) {
     case 'delegated': return [[`Asked ${AGENT[d.to].spoken}${d.title ? `: ${d.title}` : ''}${d.full ? ' (full access)' : d.write ? ' (may change code)' : d.screen ? ' (your screen)' : d.app ? ' (app control)' : ''}`, d.why && h('small', {}, ` ${d.why}`)], 'people'];
     case 'worktree': return ['Made its own copy of the project', 'folder', 'quiet'];
     case 'ask': return [[{ command: 'Asked to run ', site: 'Asked to open ', question: 'Asked you: ' }[d.kind] ?? 'Asked you', d.text && (d.kind === 'question' ? d.text : h('code', {}, d.text))], 'lock', 'warn'];
+    case 'replied': return [d.text ? h('div', { class: 'prose' }, markdown(d.text)) : 'This answer was not saved.', 'chat'];
     case 'answered': return [d.kind === 'question' ? d.allowed === false ? 'You left it to the agent' : `You answered${d.text ? `: ${d.text}` : ''}` : d.allowed ? 'You allowed it' : `You said no${d.text ? `: ${d.text}` : ''}`, 'chat'];
     // There is one for every step on the screen. They are in the workspace.
     case 'screenshot': return [d.id ? h('img', { class: 'shot', src: `/api/pictures/${d.id}`, alt: `Picture of ${d.label}`, onerror: (x) => x.target.replaceWith('Took a picture, no longer kept') }) : 'Took a picture', 'eye', 'quiet'];
