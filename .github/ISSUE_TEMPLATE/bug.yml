@@ -1,0 +1,44 @@
+name: Something is broken
+description: A crash, an error, or something that does not do what it says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out keys, private code and personal information.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - Setup and signing in
+        - Team (several AIs on one task)
+        - Claude
+        - Codex
+        - Local models
+        - Code changes and Git
+        - Full access and files
+        - Screen, mouse and keyboard
+        - Browser and simulators
+        - Usage and limits
+        - iPhone app
+        - Speed or crashes
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+  - type: input
+    id: version
+    attributes:
+      label: Secondo version and macOS version
+      placeholder: Secondo 0.10.0, macOS 26.1
+    validations:
+      required: true

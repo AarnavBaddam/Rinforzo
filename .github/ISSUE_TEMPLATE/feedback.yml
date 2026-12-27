@@ -1,0 +1,41 @@
+name: Complaint or idea
+description: Something annoys you, is confusing, or is missing
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out keys, private code and personal information.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - Setup and signing in
+        - Team (several AIs on one task)
+        - Claude
+        - Codex
+        - Local models
+        - Code changes and Git
+        - Full access and files
+        - Screen, mouse and keyboard
+        - Browser and simulators
+        - Usage and limits
+        - iPhone app
+        - Speed or crashes
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What annoys you, or what is missing?
+    validations:
+      required: true
+  - type: dropdown
+    id: weight
+    attributes:
+      label: How much does it matter?
+      options:
+        - Nice to have
+        - It slows me down
+        - I stopped using Secondo because of it

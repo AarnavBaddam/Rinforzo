@@ -210,6 +210,18 @@ To keep prompts, answers and queued messages, turn on saving in Settings. Queue 
 
 Secondo only answers this Mac, at `http://127.0.0.1:4517`. If you turn on the phone connection, it also answers the phones you paired, on port 4518 (see [Your iPhone](#your-iphone)).
 
+## Privacy, security and complaints
+
+[PRIVACY.md](PRIVACY.md) lists what leaves your Mac and who gets it. [SECURITY.md](SECURITY.md) says how to report a security problem privately. For anything else, [open an issue](https://github.com/AarnavBaddam/Secondo/issues/new/choose).
+
+## Not affiliated
+
+Secondo is an independent project. It is not made, endorsed or sponsored by Anthropic, OpenAI or Apple. Claude and Claude Code are trademarks of Anthropic. ChatGPT and Codex are trademarks of OpenAI. You need your own account or API key with each company, and their terms apply to what you do with it.
+
+## Licence
+
+No licence has been chosen yet, so you may read this code but not reuse it. That is going to change before the first release.
+
 ## Working on it
 
 ```
