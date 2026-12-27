@@ -418,8 +418,9 @@ test('over the server: Claude, Codex and a local model each get a message sent n
     // An agent that hangs up in the middle of a call never saw the result.
     const root = await api.post<TaskView>('/api/runs', { mode: 'solo', agent: 'codex', write: true, projectDir: makeRepo('now-gone'), prompt: 'HANG' });
     await until(() => [...(server.orch as any).tokens.keys()].length, 'its tools');
-    const url = `http://127.0.0.1:${server.port}/mcp/${[...(server.orch as any).tokens.keys()][0]}`;
-    const call = (command: string, signal?: AbortSignal) => fetch(url, { method: 'POST', signal, headers: { accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'run_command', arguments: { command } } }) }).then((r) => r.text());
+    const url = `http://127.0.0.1:${server.port}/mcp`;
+    const authorization = `Bearer ${[...(server.orch as any).tokens.keys()][0]}`;
+    const call = (command: string, signal?: AbortSignal) => fetch(url, { method: 'POST', signal, headers: { accept: 'application/json, text/event-stream', authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'run_command', arguments: { command } } }) }).then((r) => r.text());
     const gone = call('sleep 0.3', AbortSignal.timeout(100));
     gone.catch(() => {});
     await pause(50);

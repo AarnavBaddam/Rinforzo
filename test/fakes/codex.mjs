@@ -42,7 +42,8 @@ if (input.startsWith('Search the web for:')) {
   process.exit(0);
 }
 const url = /^mcp_servers\.secondo\.url="(.*)"$/m.exec(args.join('\n'))?.[1];
-const results = url ? await runScript(input, connect(url)) : [];
+if (/secondo-message-|[0-9a-f]{48}/.test(args.join(' '))) { console.error('a secret is in the arguments'); process.exit(4); }
+const results = url ? await runScript(input, connect(url, process.env.SECONDO_TOOLS)) : [];
 if (input.includes('HANG')) await new Promise((r) => setTimeout(r, 60_000));
 if (input.includes('SLOWCRASH')) await new Promise((r) => setTimeout(r, 500));
 if (input.includes('CRASH')) { console.error('boom: it broke'); process.exit(3); }

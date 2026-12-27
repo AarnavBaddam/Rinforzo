@@ -519,11 +519,12 @@ test('one phone has only a few streams, and one address only so many connections
 test('what a phone sees holds no places in the data folder and no secrets', async () => {
   const { token } = await pair();
   await api.call('PUT', '/api/secret/openai', { value: 'sk-not-a-real-key-1234' });
-  // The stand-in for Codex answers with its arguments, which hold the address of its tools, and its folder.
+  // The stand-in for Codex answers with its arguments. Every account on a Mac can see those, so they hold no token.
   const plain = await ask('POST', '/remote/runs', { token, body: { prompt: 'say it', mode: 'solo', agent: 'codex' } });
   await over(plain.body.runId);
-  assert.match(server.orch.task(plain.body.runId)!.output_text, /\/mcp\/[0-9a-f]{48}/, 'there is something to hide');
-  const code = await ask('POST', '/remote/runs', { token, body: { prompt: calls(['run_command', { command: 'pwd; echo sk-not-a-real-key-1234' }], ['write_file', { path: 'a.txt', content: 'new\n' }], ['read_file', { path: join(home, 'config.json') }]), mode: 'solo', agent: 'claude', projectPath: project, access: 'code' } });
+  assert.match(server.orch.task(plain.body.runId)!.output_text, /\/mcp"/);
+  assert.doesNotMatch(server.orch.task(plain.body.runId)!.output_text, /[0-9a-f]{48}/);
+  const code = await ask('POST', '/remote/runs', { token, body: { prompt: calls(['run_command', { command: `pwd; echo sk-not-a-real-key-1234 Bearer ${'ab'.repeat(24)}` }], ['write_file', { path: 'a.txt', content: 'new\n' }], ['read_file', { path: join(home, 'config.json') }]), mode: 'solo', agent: 'claude', projectPath: project, access: 'code' } });
   await over(code.body.runId);
   const raw = server.orch.task(code.body.runId)!;
   assert.ok(raw.output_text.includes(home), 'its own copy is in there');
@@ -531,7 +532,8 @@ test('what a phone sees holds no places in the data folder and no secrets', asyn
   const all = JSON.stringify([state, ...await Promise.all(state.threads.map(async (x: any) => (await ask('GET', `/remote/threads/${x.id}`, { token })).body))]);
   assert.ok(all.length > 5000);
   for (const secret of [home, raw.workspace!.path, raw.workspace!.branch, 'sk-not-a-real-key', token, pin, 'devices.json', 'SECRET-REASONING', 'secondo-message-']) assert.ok(!all.includes(secret), secret);
-  assert.doesNotMatch(all, /\/mcp\/[0-9a-f]{48}/);
+  assert.ok(raw.output_text.includes('ab'.repeat(24)), 'there is something to hide');
+  assert.doesNotMatch(all, /[0-9a-f]{48}(?![0-9a-f])/);
   await api.call('PUT', '/api/secret/openai', { value: '' });
 
   const long = await ask('POST', '/remote/runs', { token, body: { prompt: `${'a'.repeat(19_999)}😀${'b'.repeat(500)}`, mode: 'solo', agent: 'local' } });

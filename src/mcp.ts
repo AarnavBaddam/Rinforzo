@@ -3,7 +3,7 @@ import type { Tools } from './types.ts';
 
 /**
  * One agent's tools over MCP's streamable HTTP transport, for the agents that run as a command.
- * Each task has its own unguessable URL, valid only while it runs. Handles one JSON-RPC message,
+ * Each task has its own unguessable token, valid only while it runs. Handles one JSON-RPC message,
  * and returns null for notifications, which get no reply. `sent` tells whether the reply got through.
  */
 export async function handleRpc(tools: Tools, body: unknown, sent?: Promise<boolean>): Promise<Json | null> {

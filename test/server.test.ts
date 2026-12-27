@@ -481,7 +481,8 @@ test('other websites and rebound hosts are refused', async () => {
   assert.equal(await raw({ host }), 403, 'no x-secondo header');
   assert.equal(await raw({ host, 'x-secondo': '1' }), 400, 'allowed through, then refused for having no task');
   assert.equal(await raw({ host, 'x-secondo': '1', 'user-agent': 'Chrome SecondoAgentBrowser' }), 403, 'the browser agents drive');
-  assert.equal(await raw({ host }, 'POST', `/mcp/${'a'.repeat(48)}`), 404);
+  assert.equal(await raw({ host, authorization: `Bearer ${'a'.repeat(48)}` }, 'POST', '/mcp'), 404);
+  assert.equal(await raw({ host }, 'POST', '/mcp'), 404);
   assert.equal(await raw({ host }, 'GET', '/../package.json'), 404);
 });
 

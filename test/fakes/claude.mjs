@@ -8,14 +8,16 @@ let input = '';
 for await (const c of process.stdin) input += c;
 const out = (o) => console.log(JSON.stringify(o));
 const ev = (event) => out({ type: 'stream_event', event });
-const url = JSON.parse(args[args.indexOf('--mcp-config') + 1]).mcpServers.secondo?.url;
+const { readFileSync } = await import('node:fs');
+const { url, headers } = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.secondo ?? {};
+if (/secondo-message-|[0-9a-f]{48}/.test(args.join(' '))) { console.error('a secret is in the arguments'); process.exit(4); }
 out({ type: 'system', subtype: 'init' });
 ev({ type: 'message_start', message: { id: `msg_${process.pid}`, model: 'claude-opus-5-6', usage: { input_tokens: 3, cache_read_input_tokens: 7, cache_creation_input_tokens: 5, output_tokens: 1 } } });
 ev({ type: 'content_block_start', content_block: { type: 'thinking' } });
 ev({ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'SECRET-REASONING' } });
 let answer = `claude says ok; own tools=${JSON.stringify(args[args.indexOf('--tools') + 1])}; effort=${args[args.indexOf('--effort') + 1] ?? ''}${process.env.ANTHROPIC_API_KEY ? '; with a key' : ''}`;
 if (url) {
-  const tools = connect(url);
+  const tools = connect(url, headers.Authorization.slice(7));
   await tools.start();
   if ((await tools.list()).includes('delegate')) {
     ev({ type: 'content_block_start', content_block: { type: 'text' } });

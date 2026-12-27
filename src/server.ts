@@ -310,9 +310,8 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
     const { origin } = req.headers;
     if (origin && !own.some((h) => origin === `http://${h}`)) throw new HttpFailure(403, 'Wrong origin.');
 
-    const mcp = /^\/mcp\/([0-9a-f]{48})$/.exec(pathname);
-    if (mcp) {
-      const tools = orch.toolsForToken(mcp[1]!);
+    if (pathname === '/mcp') {
+      const tools = orch.toolsForToken(/^Bearer ([0-9a-f]{48})$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
       if (!tools) throw new HttpFailure(404, 'This run is over.');
       if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
       const body = await readBody(req);

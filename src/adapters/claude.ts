@@ -1,9 +1,11 @@
-import { claudeKey, emptyDir, type Config } from '../config.ts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { claudeKey, dataDir, emptyDir, type Config } from '../config.ts';
 import { buildPrompt } from '../prompt.ts';
 import { capture, spawnJson } from '../proc.ts';
 import { claudeSpent } from '../spent.ts';
 import type { Adapter, AdapterContext, AdapterEvent, Health, TaskManifest } from '../types.ts';
-import { asJson, clip, makeHandle, TOOL_WAIT_S, type Json } from './base.ts';
+import { asJson, clip, door, makeHandle, TOOL_WAIT_S, type Json } from './base.ts';
 
 const detailOf = (input: Json) => clip(input.file_path ?? input.pattern ?? input.path ?? input.description ?? '');
 
@@ -122,29 +124,36 @@ export function claudeAdapter(config: () => Config): Adapter {
     const rawModel = m.model ?? c.model;
     const model = rawModel ? normalizeClaudeModel(rawModel) : null;
     const effort = m.effort ?? c.effort;
-    const servers = ctx.mcpUrl ? { secondo: { type: 'http', url: ctx.mcpUrl } } : {};
+    const to = ctx.mcpUrl ? door(ctx.mcpUrl) : null;
+    const servers = to ? { secondo: { type: 'http', url: to.url, headers: { Authorization: `Bearer ${to.token}` } } } : {};
+    // The instructions hold the marker of real messages, so they are not for other programs to see either.
+    mkdirSync(join(dataDir(), 'tmp'), { recursive: true, mode: 0o700 });
+    const own = mkdtempSync(join(dataDir(), 'tmp', 'claude-'));
+    const hand = (name: string, text: string) => { const path = join(own, name); writeFileSync(path, text, { mode: 0o600 }); return path; };
     const args = [
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
       // Only the model is used. Claude Code's own tools, commands and settings are off, so that
       // everything it does on this Mac goes through Secondo.
       '--tools', '', '--disable-slash-commands', '--setting-sources', '', '--permission-mode', 'default',
-      '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: servers }),
+      '--strict-mcp-config', '--mcp-config', hand('tools.json', JSON.stringify({ mcpServers: servers })),
       ...(ctx.mcpUrl ? ['--allowedTools', 'mcp__secondo'] : []),
-      ...(ctx.instructions ? ['--system-prompt', ctx.instructions] : []),
+      ...(ctx.instructions ? ['--system-prompt-file', hand('instructions.txt', ctx.instructions)] : []),
       ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []),
     ];
-    const proc = spawnJson(c.bin, args, {
-      cwd: emptyDir(), input: buildPrompt(m, { inlineFiles: false }), signal: ctx.signal,
-      // A tool call can last as long as the user takes to answer.
-      env: { MCP_TOOL_TIMEOUT: String(TOOL_WAIT_S * 1000), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', ...await claudeKey() },
-    });
-    const parser = claudeParser();
-    for await (const line of proc.lines) for (const event of parser.read(line)) {
-      if (event.type === 'model') lastClaudeModel = event.model;
-      yield event;
-    }
-    const { code, stderr } = await proc.done;
-    if (!parser.finished && !ctx.signal.aborted) throw new Error(`Claude exited (${code}) without an answer. ${clip(stderr, 300)}`.trim());
+    try {
+      const proc = spawnJson(c.bin, args, {
+        cwd: emptyDir(), input: buildPrompt(m, { inlineFiles: false }), signal: ctx.signal,
+        // A tool call can last as long as the user takes to answer.
+        env: { MCP_TOOL_TIMEOUT: String(TOOL_WAIT_S * 1000), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', ...await claudeKey() },
+      });
+      const parser = claudeParser();
+      for await (const line of proc.lines) for (const event of parser.read(line)) {
+        if (event.type === 'model') lastClaudeModel = event.model;
+        yield event;
+      }
+      const { code, stderr } = await proc.done;
+      if (!parser.finished && !ctx.signal.aborted) throw new Error(`Claude exited (${code}) without an answer. ${clip(stderr, 300)}`.trim());
+    } finally { rmSync(own, { recursive: true, force: true }); }
   }
   return {
     id: 'claude',
