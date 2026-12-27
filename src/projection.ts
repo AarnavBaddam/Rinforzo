@@ -38,7 +38,7 @@ export function cleaner(secrets: string[]): (text: string) => string {
   const own = new RegExp(`(?:${folders})(?![\\w.-])${rest}`, 'gi');
   const hidden = secrets.filter((s) => s.length >= 8);
   return (text) => {
-    let out = text.replace(copies, '').replace(own, '[Secondo’s own folder]').replace(/\/mcp\/[0-9a-f]{48}/g, '/mcp/[hidden]').replace(/\[\[secondo-message-[0-9a-f]+\]\]/g, '');
+    let out = text.replace(copies, '').replace(own, '[Secondo’s own folder]').replace(/\/mcp\/[0-9a-f]{48}/g, '/mcp/[hidden]').replace(/Bearer [0-9a-f]{48}/g, 'Bearer [hidden]').replace(/\[\[secondo-message-[0-9a-f]+\]\]/g, '');
     for (const secret of hidden) out = out.replaceAll(secret, '[hidden]');
     return out;
   };

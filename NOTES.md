@@ -5,7 +5,7 @@ How to use Secondo is in README.md. This file is for whoever changes it next.
 ## Name and look
 - In music for four hands, the secondo is the second player at the same piano. The program was called Harness until version 0.4.0 (December 25, 2026).
 - Version 0.5 looked like a piano: keys, red felt, Bodoni titles. The user found it ugly. Since 0.6 the look is plain, in the spirit of T3 Code and Devin: near-black or white, hairlines, the system font, one blue for what to press next. No code or artwork comes from either.
-- The only other colours are the three AIs, and each has a mark too (`.swatch`), so colour is never the only sign: the real logos of Claude and Codex (`web/claude.svg`, `web/codex.svg`) and a purple diamond for a local model. The logos belong to Anthropic and OpenAI, and keep their own colours. They were checked for contrast and for colour-blind viewers on both themes. Amber and red are kept for warnings.
+- The only other colours are the three AIs, and each has a mark too (`.swatch`), so colour is never the only sign: a circle for Claude, a square for Codex, a diamond for a local model. They are Secondo's own. The logos of Anthropic and OpenAI may not be used without permission, so they stay out of the app and its pictures. Amber and red are kept for warnings.
 - The icon is two bars, the second a little lower. `mac/art.swift` draws it for the app and the disk image; `web/icon.svg` is the same for the page.
 - The bundle id is `dev.secondo.app`. macOS ties permissions to it, so it should not change after a release.
 - Claude Code must stay unmodified and may not be bundled, and the app must not offer a Claude sign-in of its own (code.claude.com/docs/en/legal-and-compliance). It starts the user's own `claude`, or passes it a key the user saved.
@@ -22,6 +22,11 @@ How to use Secondo is in README.md. This file is for whoever changes it next.
 - The config file holds only what differs from the defaults. An old `local.url` becomes the first entry of `local.models`.
 
 - There was a fourth agent, "OpenAI hosted", until 0.6. It was the same company and plan as Codex, so it became Codex. Old records with the agent `openai` are read as `codex` (`src/store.ts`).
+
+## Anonymous counts
+- `src/pulse.ts`, off until the user turns it on (`config.share`). It holds no id: a day says of itself whether it is the first one shared that week or month, and counting those marks counts people. FEATURES is a closed list, and the rules of the store refuse anything else. Add a feature in both places, the rules first.
+- Whoever adds a count says so in PRIVACY.md and in the settings, in the same change.
+- `SECONDO_PULSE` points it somewhere else. Tests always do that.
 
 ## Limits, tokens and prices
 - `src/limits.ts` asks `codex app-server` (`account/rateLimits/read`, `model/list`) and `claude -p /usage`. Neither spends tokens. Claude's answer is text for people, so `readClaudeUsage` may need work when its wording changes.
@@ -141,4 +146,4 @@ How to use Secondo is in README.md. This file is for whoever changes it next.
 - Local savings never guesses: keep OpenRouter's public catalog on disk with its fetch date and match family, version and size. A local entry may choose an OpenRouter ID with `openrouter`.
 - macOS ties permissions to the signature. The app and the screen helper are signed with the `Secondo Local Signing` certificate in the login keychain, so a new build keeps its permissions. The Node inside keeps its own signature. Without the certificate the build warns and signs ad hoc, and then every build has to be allowed again. `mac/certificate.sh` makes the certificate.
 - `src/screen.ts` must not probe `TCC.db`: macOS protects that database even with Full Disk Access. Its replacement probe opens and closes Mail's Envelope Index or Messages' `chat.db` without reading data. The command context could open Mail's index, so only a fresh app process can establish the actual app result. Permission changes need app re-open checks.
-- Voice, the floating Skydive window and the global shortcut are in `mac/Voice.swift`, `mac/Window.swift` and `mac/Shortcut.swift`. No test covers them: try them by hand after a change.
+- The small window is called Hands-on. It was Skydive until 0.10, which is OpenAI's name for a feature of ChatGPT; the code still says `skydive`. Voice, the floating window and the global shortcut are in `mac/Voice.swift`, `mac/Window.swift` and `mac/Shortcut.swift`. No test covers them: try them by hand after a change.

@@ -53,7 +53,7 @@ private final class Small: NSPanel {
     big?.page = self
     panel?.page = self
     settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "secondo")
-    window.title = small ? "Skydive" : "Secondo"
+    window.title = small ? "Hands-on" : "Secondo"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false

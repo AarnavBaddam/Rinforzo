@@ -1,8 +1,8 @@
 // Calls Secondo's tools over MCP, the way the real agents' own clients do.
-export function connect(url) {
+export function connect(url, token) {
   let id = 0;
   const rpc = async (method, params) => {
-    const res = await fetch(url, { method: 'POST', headers: { accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
+    const res = await fetch(url, { method: 'POST', headers: { accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
     const body = await res.text();
     return JSON.parse(res.headers.get('content-type').includes('event-stream') ? /^data: (.*)$/m.exec(body)[1] : body).result;
   };

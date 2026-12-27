@@ -4,7 +4,7 @@ import { buildPrompt } from '../prompt.ts';
 import { capture, spawnJson } from '../proc.ts';
 import { codexSpent } from '../spent.ts';
 import type { Adapter, AdapterContext, AdapterEvent, Health, TaskManifest } from '../types.ts';
-import { asJson, clip, makeHandle, TOOL_WAIT_S } from './base.ts';
+import { asJson, clip, door, makeHandle, TOOL_WAIT_S } from './base.ts';
 
 /** Translate `codex exec --json` lines. Reasoning items are dropped here and go no further. */
 export function codexParser(model = 'codex') {
@@ -89,17 +89,18 @@ export async function* runCodex(o: { bin: string; model: string | null; effort: 
     codexKey(),
     o.model ? Promise.resolve([]) : codexModels(o.bin),
   ]);
+  const to = mcpUrl ? door(mcpUrl) : null;
   const args = [
     'exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules', '--no-subagents', '--web-search', web ? 'live' : 'disabled',
     // Its own sandbox stays shut as well, in case a new version brings a tool that is not on the list.
     '--sandbox', 'read-only', '-c', 'approval_policy="never"', ...tools.flatMap((name) => ['--disable', name]),
     ...(o.model ? ['--model', o.model] : []), ...(o.effort ? ['--effort', o.effort] : []),
-    ...(mcpUrl ? ['-c', `mcp_servers.secondo.url=${JSON.stringify(mcpUrl)}`, '-c', 'mcp_servers.secondo.default_tools_approval_mode="approve"', '-c', `mcp_servers.secondo.tool_timeout_sec=${TOOL_WAIT_S}`] : []),
+    ...(to ? ['-c', `mcp_servers.secondo.url=${JSON.stringify(to.url)}`, '-c', 'mcp_servers.secondo.bearer_token_env_var="SECONDO_TOOLS"', '-c', 'mcp_servers.secondo.default_tools_approval_mode="approve"', '-c', `mcp_servers.secondo.tool_timeout_sec=${TOOL_WAIT_S}`] : []),
     '-',
   ];
   if (signal.aborted) return; // spawnJson would also stop it at once (see proc.ts), but do not start it at all.
   const parser = codexParser(o.model ?? models.find((m) => m.standard)?.id);
-  const proc = spawnJson(o.bin, args, { cwd: emptyDir(), input: instructions ? `${instructions}\n\n# Task\n\n${o.input}` : o.input, signal, env: key });
+  const proc = spawnJson(o.bin, args, { cwd: emptyDir(), input: instructions ? `${instructions}\n\n# Task\n\n${o.input}` : o.input, signal, env: { ...key, ...(to ? { SECONDO_TOOLS: to.token } : {}) } });
   for await (const line of proc.lines) yield* parser.read(line);
   const { code, stderr } = await proc.done;
   if (!parser.finished && !signal.aborted) throw new Error(`${o.name} exited (${code}) without an answer. ${clip(stderr, 300)}`.trim());

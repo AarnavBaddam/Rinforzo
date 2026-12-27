@@ -60,6 +60,8 @@ export interface Config {
   telemetry: 'minimal' | 'standard' | 'detailed';
   /** Count what the user's own Claude Code and Codex sessions used as well. Reads their logs, so it needs a yes. */
   countHistory: boolean;
+  /** Send the developer anonymous counts of what is used (src/pulse.ts). Off until the user says yes. */
+  share: boolean;
   /** The user has been through the first steps. */
   welcomed: boolean;
   bench: { runs: number; maxTokens: number; thresholdPct: number };
@@ -95,6 +97,7 @@ export const DEFAULTS: Config = {
   retentionDays: 30,
   telemetry: 'standard',
   countHistory: false,
+  share: false,
   welcomed: false,
   bench: { runs: 10, maxTokens: 128, thresholdPct: 1 },
   recentProjects: [],
