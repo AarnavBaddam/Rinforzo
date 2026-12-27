@@ -104,7 +104,7 @@ private final class Small: NSPanel {
       <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>
       body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 0 40px; box-sizing: border-box; font: 13.5px/1.5 system-ui; color: light-dark(#55555e, #a7a7b0); background: light-dark(#f4f4f5, #08080a); cursor: default; text-align: center }
       h1 { margin: 0; font: 600 22px/1.3 system-ui; letter-spacing: -.02em; color: light-dark(#17171a, #f1f1f3) } pre { margin: 0; max-width: 620px; white-space: pre-wrap; text-align: left; font: 12px/1.6 ui-monospace }
-      a { padding: 7px 14px; border-radius: 8px; background: light-dark(#2340ee, #3350ff); color: #fff; text-decoration: none; font-weight: 500 }
+      a { padding: 7px 14px; border-radius: 8px; background: #3366f0; color: #fff; text-decoration: none; font-weight: 500 }
       </style><h1>\(safe(title))</h1>\(detail.isEmpty ? "" : "<pre>\(safe(detail))</pre>")\(button.map { "<a href=\"synolo-retry:\">\(safe($0))</a>" } ?? "")
       """, baseURL: nil)
   }

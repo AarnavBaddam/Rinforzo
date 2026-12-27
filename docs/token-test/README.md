@@ -28,6 +28,8 @@ Each number is the middle one of all runs of that task. "Price" is what Claude C
 | Answer a question about the code | 88,504 | 35,225 | 60% | $0.0729 | $0.0717 | 2% |
 | **All three** | 347,820 | 267,247 | **23%** | $0.3068 | $0.2834 | **8%** |
 
+**Again with version 0.12.0** (27 December 2026): the small project, Sonnet 5.6, 3 runs of each task, Sýnolo only. All 9 passed. The middle runs add up to 76,252 tokens and $0.0869, so 63% fewer and 51% cheaper than the Claude Code runs above. The larger project was not repeated.
+
 ## Why
 
 Every step of an AI coding tool sends its instructions and its list of tools along. For the question in the small project, Sonnet 5.6 took about 12,000 tokens per step with Claude Code and about 2,800 with Sýnolo. In a larger project most tokens are your own code, so this matters less.
@@ -53,4 +55,4 @@ node docs/token-test/summary.mjs mine.jsonl
 node docs/token-test/summary.mjs mine-large.jsonl
 ```
 
-`results.jsonl` and `results-large.jsonl` hold every run behind the numbers above, one per line.
+`results.jsonl`, `results-large.jsonl` and `results-0.12.jsonl` hold every run behind the numbers above, one per line.

@@ -15,32 +15,30 @@ func picture(_ width: Int, _ height: Int, _ name: String, dpi: CGFloat = 72, alp
 func shade(_ c: CGContext, _ stops: [(UInt32, CGFloat, CGFloat)], from: CGPoint, to: CGPoint) {
   c.drawLinearGradient(CGGradient(colorsSpace: space, colors: stops.map { color($0.0, $0.1) } as CFArray, locations: stops.map(\.2))!, start: from, end: to, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 }
-/// A sigma, the first letter of σύνολο: three strokes, one after the other, that make up one whole. Drawn from the last stroke
-/// to the first, so that each begins under the round end of the one before. web/icon.svg is the same drawing.
-func mark(_ c: CGContext) {
-  let middle = CGPoint(x: 478, y: 476), r: CGFloat = 178
-  func angle(_ degrees: CGFloat) -> CGFloat { degrees * .pi / 180 }
-  c.setLineCap(.round); c.setLineWidth(124)
-  for (from, to, tone) in [(-14.0, 90.0, 0x7f99ff), (-140, -14, 0xb4c3ff)] as [(CGFloat, CGFloat, UInt32)] {
-    c.addArc(center: middle, radius: r, startAngle: angle(from), endAngle: angle(to), clockwise: false)
-    c.setStrokeColor(color(tone)); c.strokePath()
-  }
-  c.move(to: CGPoint(x: 752, y: middle.y + r)); c.addLine(to: CGPoint(x: middle.x, y: middle.y + r))
-  c.addArc(center: middle, radius: r, startAngle: angle(90), endAngle: angle(220), clockwise: false)
-  c.setStrokeColor(color(0xffffff)); c.strokePath()
+/// Two bars side by side, the second a little lower: two players, each with a part of the whole. web/icon.svg is the same drawing.
+func ground(_ c: CGContext, top: CGFloat, foot: CGFloat) {
+  shade(c, [(0x26262c, 1, 0), (0x121215, 1, 0.5), (0x0b0b0d, 1, 1)], from: CGPoint(x: 0, y: top), to: CGPoint(x: 0, y: foot))
 }
-let blues: [(UInt32, CGFloat, CGFloat)] = [(0x2a49ff, 1, 0), (0x0d22b8, 1, 1)]
+func mark(_ c: CGContext) {
+  for (x, y, top, foot) in [(316.0, 394.0, 0xffffff, 0xe4e4ea), (548.0, 260.0, 0x6b94ff, 0x3366f0)] as [(CGFloat, CGFloat, UInt32, UInt32)] {
+    c.saveGState()
+    c.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: 160, height: 370), cornerWidth: 80, cornerHeight: 80, transform: nil)); c.clip()
+    shade(c, [(top, 1, 0), (foot, 1, 1)], from: CGPoint(x: 0, y: y + 370), to: CGPoint(x: 0, y: y))
+    c.restoreGState()
+  }
+}
 func icon(_ c: CGContext, _ size: CGFloat) {
   c.scaleBy(x: size / 1024, y: size / 1024)
   let shape = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 186, cornerHeight: 186, transform: nil)
   c.saveGState()
   c.setShadow(offset: CGSize(width: 0, height: -10 * size / 1024), blur: 24 * size / 1024, color: color(0x000000, 0.35))
-  c.addPath(shape); c.setFillColor(color(0x1c37e6)); c.fillPath()
+  c.addPath(shape); c.setFillColor(color(0x121215)); c.fillPath()
   c.restoreGState()
   c.saveGState()
   c.addPath(shape); c.clip()
-  shade(c, blues, from: CGPoint(x: 0, y: 924), to: CGPoint(x: 0, y: 100))
+  ground(c, top: 924, foot: 100)
   mark(c)
+  c.addPath(shape); c.setStrokeColor(color(0xffffff, 0.14)); c.setLineWidth(6); c.strokePath()
   c.restoreGState()
 }
 try! FileManager.default.createDirectory(at: out.appendingPathComponent("icon.iconset"), withIntermediateDirectories: true)
@@ -51,7 +49,7 @@ for size in [16, 32, 128, 256, 512] {
 
 // For the iPhone app, which rounds the corners itself: copy it to ios/SynoloPhone/Assets.xcassets/AppIcon.appiconset.
 picture(1024, 1024, "phone.png", alpha: .noneSkipLast) { c in
-  shade(c, blues, from: CGPoint(x: 0, y: 1024), to: .zero)
+  ground(c, top: 1024, foot: 0)
   c.translateBy(x: 512, y: 512); c.scaleBy(x: 1.18, y: 1.18); c.translateBy(x: -512, y: -512)
   mark(c)
 }
