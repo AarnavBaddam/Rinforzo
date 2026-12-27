@@ -54,8 +54,10 @@ cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Sýnolo</string>
-  <key>CFBundleDisplayName</key><string>Sýnolo</string>
+  <key>CFBundleName</key><string>Synolo</string>
+  <key>CFBundleDisplayName</key><string>Synolo</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSHasLocalizedDisplayName</key><true/>
   <key>CFBundleIdentifier</key><string>dev.synolo.app</string>
   <key>CFBundleExecutable</key><string>Synolo</string>
   <key>CFBundleIconFile</key><string>Synolo</string>
@@ -75,6 +77,10 @@ cat > "$app/Info.plist" <<PLIST
   <key>NSRemovableVolumesUsageDescription</key><string>Agents work in the folders you give them access to.</string>
 </dict></plist>
 PLIST
+# The file is called Synolo.app, which is easy to type. This is the name that macOS shows for it.
+mkdir "$app/Resources/en.lproj"
+print -r -- '"CFBundleName" = "Sýnolo";
+"CFBundleDisplayName" = "Sýnolo";' > "$app/Resources/en.lproj/InfoPlist.strings"
 # Node keeps the signature it came with.
 codesign --force --sign "$sign_as" --identifier dev.synolo.app.screen "$app/Helpers/synolo-screen"
 codesign --force --sign "$sign_as" "$work/stage/Synolo.app"

@@ -13,7 +13,7 @@ struct RootView: View {
    .toolbar {
     ToolbarItem(placement:.topBarLeading) {
      if store.selectedThreadId != nil { Button { store.selectedThreadId=nil; store.detail=nil } label: { Label("Threads",systemImage:"chevron.left") } }
-     else { Label("Sýnolo",systemImage:"circle.hexagongrid.fill").font(.headline) }
+     else { Label { Text("Sýnolo") } icon: { Image("Mark").resizable().frame(width:22,height:22) }.labelStyle(.titleAndIcon).font(.headline).fixedSize() }
     }
     ToolbarItem(placement:.topBarTrailing) {
      if store.state != nil { Button { Task { await store.refreshState() } } label: { Image(systemName:"arrow.clockwise") }.accessibilityLabel("Refresh") }

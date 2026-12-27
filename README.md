@@ -6,7 +6,7 @@ A Mac app that puts Claude, Codex and a model on your own Mac in one window. Tal
 
 It also shows how much of your Claude and ChatGPT plans is left, and how many tokens you have used, by day and by model, with what they would cost at API prices.
 
-The name: when two people play one piano, the second player's part is called the synolo.
+The name: σύνολο (say SEE-no-lo) is Greek for a whole made of parts. The logo is its first letter, in three strokes. Up to version 0.11 the app was called Secondo; the first start brings your conversations and settings along.
 
 Sýnolo gives every agent its tools, its own copy of your project, and its own browser and simulators. Claude Code and Codex are used only to reach those two models. Their own tools are turned off.
 
