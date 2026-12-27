@@ -2,6 +2,8 @@
 
 A Mac app that puts Claude, Codex and a model on your own Mac in one window. Talk to one of them, or let them work together on one task. You see what each is doing, and if you allow it they can use your files, your screen, your mouse and your keyboard.
 
+![A task in Secondo: Claude leads, and a local model does the work](docs/app.png)
+
 It also shows how much of your Claude and ChatGPT plans is left, and how many tokens you have used, by day and by model, with what they would cost at API prices.
 
 The name: when two people play one piano, the second player's part is called the secondo.
@@ -25,6 +27,10 @@ secondo phone                                     # whether your iPhone can conn
 secondo bench --compare
 secondo --help
 ```
+
+## Tokens
+
+Secondo's own instructions are short, and they go along with every step. On three small coding tasks with Sonnet 5.6 it used 64% fewer tokens than Claude Code. In a larger project it was 23%, and at API prices 8% cheaper. It was not faster. [The method, its limits and every run](docs/token-test/README.md)
 
 ## What you need
 
@@ -76,6 +82,8 @@ When a 5-hour or weekly limit stops a message, Secondo goes on with it once the 
 The app shows plans, handoffs, tool use, pictures and answers as they happen. It never shows or saves a model's hidden reasoning.
 
 ## What agents can do
+
+AI can be wrong, also when it sounds sure. Check what an agent says and changes before you rely on it.
 
 | | Tools |
 |---|---|

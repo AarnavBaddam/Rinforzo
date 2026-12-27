@@ -1,5 +1,5 @@
 /* Quiet surfaces and hairlines, one blue for what to press next. The only other colours are the three AIs, each with a
-   mark of its own as well: the logos of Claude and Codex, and a diamond for a local model. The colours are checked for colour-blind viewers on both themes. */
+   mark of its own as well: a circle for Claude, a square for Codex, a diamond for a local model. The colours are checked for colour-blind viewers on both themes. */
 :root {
   --ground: #f4f4f5; --bg: #ffffff; --card: #ffffff; --fill: #f3f3f5; --hover: #0000000b; --press: #00000014;
   --line: #e6e6e9; --line-strong: #d3d3d9; --ink: #17171a; --soft: #55555e; --faint: #6b6b74;
