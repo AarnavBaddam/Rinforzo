@@ -47,6 +47,8 @@ The command also needs Node 22.18 or newer. The app brings its own.
 
 Open `dist/Synolo-<version>.dmg` and drag Sýnolo to Applications. Quit an older one first.
 
+It opens with a short animation: an ensemble takes its seats, tunes up, and comes together as the logo. A click or any key skips it, and with Reduce Motion on in System Settings there is none.
+
 The first time, one page helps you set it up. It shows which AIs are ready, and installs or signs in to the others in a Terminal window where you can follow it. It can find model servers such as Ollama and LM Studio, and the projects you used with Claude Code or Codex. You can open that page again from Settings.
 
 - **Left:** your projects and their conversations. Deleting one also deletes any copies its agents left.

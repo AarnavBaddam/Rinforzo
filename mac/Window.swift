@@ -38,6 +38,8 @@ private final class Small: NSPanel {
   /// What the page asks for that is not about this window alone.
   var asked: ((_ what: String, _ about: [String: Any]) async -> [String: Any]?)?
   private let small: Bool
+  /// Covers the page until it can be used.
+  private var opening: Opening?
 
   init(small: Bool = false) {
     self.small = small
@@ -61,6 +63,7 @@ private final class Small: NSPanel {
     window.minSize = small ? NSSize(width: 340, height: 380) : NSSize(width: 640, height: 480)
     // The same as the page behind, so that nothing flashes while it loads.
     window.backgroundColor = NSColor(light: 0xf4f4f5, dark: 0x08080a)
+    window.appearance = Page.look(UserDefaults.standard.string(forKey: "theme"))
     web.setValue(false, forKey: "drawsBackground")
     web.navigationDelegate = self
     web.uiDelegate = self
@@ -83,9 +86,21 @@ private final class Small: NSPanel {
     placeButtons()
   }
 
+  /// The animation the app opens with. Nobody gets it who asked macOS for less motion.
+  func open() {
+    guard opening == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    let opening = Opening(frame: web.bounds)
+    opening.over = { [weak self] in self?.opening = nil }
+    web.addSubview(opening)
+    self.opening = opening
+    opening.play()
+  }
+
   func show(_ url: URL, at hash: String = "") {
     home = url
     web.load(URLRequest(url: URL(string: hash, relativeTo: url) ?? url))
+    // The page says itself when it is ready. One from an older server does not, and one with trouble has to be seen.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak opening] in opening?.ready() }
   }
   func go(to hash: String) { run("location.hash = '\(hash)'") }
   func command(_ name: String) { run("window.dispatchEvent(new CustomEvent('synolo', { detail: '\(name)' }))") }
@@ -99,6 +114,8 @@ private final class Small: NSPanel {
   /// A page of the app's own, for when there is no server to show.
   func say(_ title: String, _ detail: String = "", button: String? = nil) {
     home = nil
+    // Something the user has to read, and act on.
+    if button != nil { opening?.leave() }
     let safe = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
     web.loadHTMLString("""
       <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark"><style>
@@ -124,7 +141,7 @@ private final class Small: NSPanel {
   private var toPage = false
   fileprivate func takes(_ event: NSEvent) -> Bool {
     switch event.type {
-    case .leftMouseDown where window.attachedSheet == nil && !window.styleMask.contains(.fullScreen) && inTopRow(event.locationInWindow):
+    case .leftMouseDown where opening == nil && window.attachedSheet == nil && !window.styleMask.contains(.fullScreen) && inTopRow(event.locationInWindow):
       toPage = true
       if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
       if window.firstResponder !== web { window.makeFirstResponder(web) }
@@ -163,7 +180,12 @@ private final class Small: NSPanel {
       NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
     case "started": _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     case "notify": if !small, !NSApp.isActive { await notify(body) }
-    case "theme": window.appearance = switch body["name"] as? String { case "light": NSAppearance(named: .aqua); case "dark": NSAppearance(named: .darkAqua); default: nil }
+    case "theme":
+      let name = body["name"] as? String
+      window.appearance = Page.look(name)
+      // For the next start, when the window is there before the page can say it.
+      UserDefaults.standard.set(name, forKey: "theme")
+    case "ready": opening?.ready()
     case "folder": return (["path": await chooseFolder() ?? ""], nil)
     case "files": return (await chooseFiles(in: body["folder"] as? String ?? ""), nil)
     case let what?: return (await asked?(what, body), nil)
@@ -171,6 +193,9 @@ private final class Small: NSPanel {
     }
     return (nil, nil)
   }
+
+  /// Nil follows the Mac.
+  private static func look(_ name: String?) -> NSAppearance? { switch name { case "light": NSAppearance(named: .aqua); case "dark": NSAppearance(named: .darkAqua); default: nil } }
 
   private func notify(_ body: [String: Any]) async {
     let content = UNMutableNotificationContent()

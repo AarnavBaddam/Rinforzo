@@ -430,6 +430,8 @@ function listen() {
       if (!connected) recall();
       connected = true;
       if (again && state.view.name === 'thread' && state.thread) await refreshThread(); else await route();
+      // The app covers the page with its opening until now.
+      void tell('ready');
       void loadAgents();
     } catch (error) { toast(error.message, true); }
   };

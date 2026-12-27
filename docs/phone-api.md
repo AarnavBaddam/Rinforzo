@@ -50,7 +50,7 @@ The only address without a token. Up to 8 KB.
 {
   "token": "3f9c1e7a5b2d4860c8e1f3a7b9d2046e5c7a1b3d9f8e2c4061a7b5d3e9f0c2a4",
   "device": { "id": "a59be9f4ae56", "name": "Anna’s iPhone" },
-  "mac": { "name": "Anna’s Mac", "version": "0.12.0" }
+  "mac": { "name": "Anna’s Mac", "version": "0.13.0" }
 }
 ```
 
@@ -78,7 +78,7 @@ Everything for the first screen.
 
 ```json
 {
-  "version": "0.12.0",
+  "version": "0.13.0",
   "mac": "Anna’s Mac",
   "busy": 1,
   "agents": {

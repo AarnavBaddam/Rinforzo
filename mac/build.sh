@@ -37,7 +37,7 @@ print "Compiling"
 app=$work/stage/Synolo.app/Contents
 mkdir -p "$app"/{MacOS,Helpers,Resources/synolo}
 slices=()
-for a in ${=arch}; do swiftc -O -target "$a-apple-macos14.0" mac/{Server,Window,Voice,Shortcut,main}.swift -o "$work/Synolo-$a"; slices+=("$work/Synolo-$a"); done
+for a in ${=arch}; do swiftc -O -target "$a-apple-macos14.0" mac/{Server,Opening,Window,Voice,Shortcut,main}.swift -o "$work/Synolo-$a"; slices+=("$work/Synolo-$a"); done
 lipo -create $slices -output "$app/MacOS/Synolo"
 slices=()
 for a in ${=arch}; do swiftc -O -target "$a-apple-macos14.0" mac/screen.swift -o "$work/screen-$a"; slices+=("$work/screen-$a"); done

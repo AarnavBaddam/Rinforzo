@@ -39,6 +39,6 @@ body:
     id: version
     attributes:
       label: Sýnolo version and macOS version
-      placeholder: Sýnolo 0.12.0, macOS 26.1
+      placeholder: Sýnolo 0.13.0, macOS 26.1
     validations:
       required: true

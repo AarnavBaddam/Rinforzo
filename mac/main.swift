@@ -21,6 +21,7 @@ import UserNotifications
     page = connect(Page())
     server.died = { [weak self] in self?.restart() }
     page.window.makeKeyAndOrderFront(nil)
+    page.open()
     NSApp.activate()
     open()
   }
