@@ -28,7 +28,7 @@ import { pruneUndo, readUndoFiles, undoDir } from './undo.ts';
 import { Meter } from './usage.ts';
 import { pruneWorktrees } from './worktree.ts';
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.12.0';
 const WEB = join(import.meta.dirname, '../web');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 export const serverFile = () => join(dataDir(), 'server.json');
@@ -137,7 +137,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
 
   type Handler = (body: Json, params: string[]) => Promise<unknown> | unknown;
   const routes: [string, RegExp, Handler][] = [
-    ['GET', /^\/api\/ping$/, () => ({ name: 'secondo', version: VERSION, pid: process.pid })],
+    ['GET', /^\/api\/ping$/, () => ({ name: 'synolo', version: VERSION, pid: process.pid })],
     ['GET', /^\/api\/state$/, async () => ({
       version: VERSION, runs: orch.runs(), asks: orch.asks(), queue: orch.queue(), config: await publicConfig(), limits: limits.list(), bench: bench.active(), hardware: hardware(), setup: SETUP,
     })],
@@ -240,7 +240,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
       if (given === home || holdsHome(given, home)) throw new HttpFailure(400, 'That folder is your whole home folder. Choose a folder inside it.');
       const path = (await repoRoot(given)) ?? given;
       if (path === home || holdsHome(path, home)) throw new HttpFailure(400, 'That repository is your whole home folder. Choose a folder inside it.');
-      if (within(realpathSync(dataDir()), path)) throw new HttpFailure(400, 'That folder is inside Secondo\'s own data folder. Choose a folder outside it.');
+      if (within(realpathSync(dataDir()), path)) throw new HttpFailure(400, 'That folder is inside Sýnolo\'s own data folder. Choose a folder outside it.');
       if (privatePath(path)) throw new HttpFailure(400, 'That folder is private app data, so agents may not read it.');
       if (![...config.projects, ...config.recentProjects].includes(path)) save({ gitFolders: [path, ...config.gitFolders.filter((p) => p !== path)].slice(0, 20) });
       return { path };
@@ -329,7 +329,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
       return;
     }
     // An agent's own browser must not reach the buttons that answer for the user.
-    if (String(req.headers['user-agent']).includes(AGENT_BROWSER)) throw new HttpFailure(403, 'Agents may not use Secondo itself.');
+    if (String(req.headers['user-agent']).includes(AGENT_BROWSER)) throw new HttpFailure(403, 'Agents may not use Sýnolo itself.');
     const shot = /^\/api\/pictures\/([0-9a-f]{24})$/.exec(pathname);
     if (shot && req.method === 'GET') {
       const picture = orch.picture(shot[1]!);
@@ -346,7 +346,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
       return;
     }
     if (pathname.startsWith('/api/')) {
-      if (req.method !== 'GET' && req.headers['x-secondo'] !== '1') throw new HttpFailure(403, 'Missing the x-secondo header.');
+      if (req.method !== 'GET' && req.headers['x-synolo'] !== '1') throw new HttpFailure(403, 'Missing the x-synolo header.');
       const route = routes.find(([method, path]) => method === req.method && path.test(pathname));
       if (!route) throw new HttpFailure(404, 'There is nothing at that address.');
       send(res, 200, await route[2](await readBody(req), route[1].exec(pathname)!.slice(1)));
@@ -373,7 +373,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
   server.requestTimeout = 0;
   await new Promise<void>((resolve, reject) => {
     server.once('error', (e: NodeJS.ErrnoException) =>
-      reject(e.code === 'EADDRINUSE' ? new Error(`Port ${o.port ?? config.port} is taken. Choose another with: secondo config port <number>`) : e));
+      reject(e.code === 'EADDRINUSE' ? new Error(`Port ${o.port ?? config.port} is taken. Choose another with: synolo config port <number>`) : e));
     server.listen(o.port ?? config.port, '127.0.0.1', resolve);
   });
   const address = server.address();

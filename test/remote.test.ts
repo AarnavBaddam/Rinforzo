@@ -21,7 +21,7 @@ let api: Client;
 let port: number;
 let pin: string;
 let project: string;
-const home = process.env.SECONDO_HOME!;
+const home = process.env.SYNOLO_HOME!;
 const freePort = () => new Promise<number>((resolve) => { const s = createServer().listen(0, () => { const { port: p } = s.address() as { port: number }; s.close(() => resolve(p)); }); });
 
 before(async () => {
@@ -103,7 +103,7 @@ test('off until the user turns it on, and gone as soon as it is off again', asyn
   assert.match(on.hosts[0], /\.local$|./);
   const { link, qr, expiresAt } = await api.post<any>('/api/remote/pair');
   const url = new URL(link);
-  assert.deepEqual([url.protocol, url.host, url.searchParams.get('v'), url.searchParams.get('port'), url.searchParams.get('hosts')], ['secondo:', 'pair', '1', String(port), on.hosts.join(',')]);
+  assert.deepEqual([url.protocol, url.host, url.searchParams.get('v'), url.searchParams.get('port'), url.searchParams.get('hosts')], ['synolo:', 'pair', '1', String(port), on.hosts.join(',')]);
   assert.match(url.searchParams.get('code')!, /^[0-9a-f]{32}$/);
   assert.ok(Math.abs(expiresAt - Date.now() - 600_000) < 5000);
   assert.match(qr, /^<svg /);
@@ -111,7 +111,7 @@ test('off until the user turns it on, and gone as soon as it is off again', asyn
   const cert = new X509Certificate(readFileSync(join(home, 'remote/cert.pem')));
   pin = cert.fingerprint256.replaceAll(':', '').toLowerCase();
   assert.equal(url.searchParams.get('pin'), pin);
-  assert.deepEqual([cert.publicKey.asymmetricKeyDetails!.namedCurve, cert.subject, cert.issuer], ['prime256v1', 'CN=Secondo', 'CN=Secondo']);
+  assert.deepEqual([cert.publicKey.asymmetricKeyDetails!.namedCurve, cert.subject, cert.issuer], ['prime256v1', 'CN=Synolo', 'CN=Synolo']);
   const years = (Date.parse(cert.validTo) - Date.parse(cert.validFrom)) / (365.25 * 86_400_000);
   assert.ok(Math.abs(years - 10) < 0.01, `${years} years`);
   const mode = (path: string) => (statSync(join(home, path)).mode & 0o777).toString(8);
@@ -143,9 +143,9 @@ test('a port that is taken is reported, and the rest works on', async () => {
   assert.deepEqual([stuck.enabled, stuck.running, stuck.port], [true, false, other]);
   assert.match(stuck.error, new RegExp(`Another program uses port ${other}`));
   await assert.rejects(api.post('/api/remote/pair'), /Another program uses/);
-  assert.equal((await api.get<any>('/api/ping')).name, 'secondo');
+  assert.equal((await api.get<any>('/api/ping')).name, 'synolo');
   await setting({ remote: { port: server.port } });
-  assert.match((await api.get<any>('/api/remote')).error, /Another program/, 'Secondo\'s own port is taken as well');
+  assert.match((await api.get<any>('/api/remote')).error, /Another program/, 'Sýnolo\'s own port is taken as well');
   await new Promise((resolve) => taken.close(resolve));
   await assert.rejects(setting({ remote: { port: 80 } }), /remote\.port must be 1024 to 65535/);
   await setting({ remote: { port } });
@@ -159,7 +159,7 @@ test('a code works once, for ten minutes, until there is a newer one, and not af
   assert.equal(first.status, 200);
   assert.match(first.body.token, /^[0-9a-f]{64}$/);
   assert.equal(first.body.device.name, 'Anna’s iPhone');
-  assert.deepEqual(first.body.mac, { name: (await place()).name, version: '0.10.0' });
+  assert.deepEqual(first.body.mac, { name: (await place()).name, version: '0.12.0' });
   assert.equal((await use(code)).status, 403, 'used');
   const file = join(home, 'remote/devices.json');
   const saved = readFileSync(file, 'utf8');
@@ -205,14 +205,14 @@ test('without the right token there is nothing to find, and with it only what is
     ['DELETE', `/remote/threads/${id}`], ['GET', '/remote/runs'], ['GET', '/remote/pair'], ['PATCH', '/remote/queue/abcd'], ['OPTIONS', '/remote/state'], ['GET', '/remote/state/'],
   ];
   for (const [method, path] of local) {
-    const { status, body } = await ask(method, path, { token, headers: { 'x-secondo': '1' } });
+    const { status, body } = await ask(method, path, { token, headers: { 'x-synolo': '1' } });
     assert.deepEqual([status, Object.keys(body)], [404, ['error']], `${method} ${path}`);
     await ask('GET', '/remote/state', { token });
   }
-  assert.equal((await api.get<any>('/api/ping')).name, 'secondo');
+  assert.equal((await api.get<any>('/api/ping')).name, 'synolo');
   for (const origin of ['https://example.com', `https://127.0.0.1:${port}`, 'null']) assert.equal((await ask('GET', '/remote/state', { token, headers: { origin } })).status, 403);
   assert.equal((await ask('POST', '/remote/pair', { body: { code: await newCode() }, headers: { origin: 'https://example.com' } })).status, 403);
-  assert.equal((await ask('GET', '/remote/state', { token, headers: { 'user-agent': 'Mozilla SecondoAgentBrowser' } })).status, 403);
+  assert.equal((await ask('GET', '/remote/state', { token, headers: { 'user-agent': 'Mozilla SynoloAgentBrowser' } })).status, 403);
   assert.equal((await ask('POST', '/remote/runs', { token, body: { prompt: 'x'.repeat(1024 * 1024) } })).status, 413);
   assert.equal((await ask('POST', '/remote/runs', { token, body: { prompt: 'x'.repeat(3 * 1024 * 1024) }, chunked: true })).status, 413, 'also when it does not say how large it is');
   for (const body of ['{', '[]', '"x"', '{"prompt":5}', '{"prompt":" "}', '{"prompt":"x","agent":"other"}', '{"prompt":"x","access":"root"}', '{"prompt":"x","team":["other"]}', '{"prompt":"x","projectPath":"/"}', '{"prompt":"x","access":"code"}']) {
@@ -237,7 +237,7 @@ test('a run is started and followed from the phone', async () => {
   assert.match(events.text, /^: /);
   const state = (await ask('GET', '/remote/state', { token })).body;
   assert.deepEqual(state.projects, [{ path: project, name: 'phone-project' }]);
-  assert.deepEqual([state.version, state.allow, state.defaults], ['0.10.0', { full: false, app: true }, { mode: 'team', agent: 'claude', team: ['claude', 'codex', 'local'] }]);
+  assert.deepEqual([state.version, state.allow, state.defaults], ['0.12.0', { full: false, app: true }, { mode: 'team', agent: 'claude', team: ['claude', 'codex', 'local'] }]);
   await until(async () => (await ask('GET', '/remote/state', { token })).body.agents.local.ok, 'the agents');
   const { agents } = (await ask('GET', '/remote/state', { token })).body;
   assert.deepEqual(Object.keys(agents.codex).sort(), ['detail', 'model', 'name', 'ok']);
@@ -380,7 +380,7 @@ test('full access from a phone takes a yes of its own, in every way there is to 
   const { token } = await pair();
   const post = (path: string, body: object = {}) => ask('POST', path, { token, body });
   const refused = async (answer: Promise<Answer>, words: RegExp) => { const { status, body } = await answer; assert.equal(status, 403, JSON.stringify(body)); assert.match(body.error, words); };
-  const where = /open Settings in Secondo on your Mac and turn on “Phones may use full access” under Phone/;
+  const where = /open Settings in Sýnolo on your Mac and turn on “Phones may use full access” under Phone/;
   await refused(post('/remote/runs', { prompt: 'x', access: 'full' }), /“Full access” under Permissions and “Phones may use full access”/);
   await setting({ allow: { full: true, screen: true } });
   await refused(post('/remote/runs', { prompt: 'x', access: 'full' }), where);
@@ -531,7 +531,7 @@ test('what a phone sees holds no places in the data folder and no secrets', asyn
   const state = (await ask('GET', '/remote/state', { token })).body;
   const all = JSON.stringify([state, ...await Promise.all(state.threads.map(async (x: any) => (await ask('GET', `/remote/threads/${x.id}`, { token })).body))]);
   assert.ok(all.length > 5000);
-  for (const secret of [home, raw.workspace!.path, raw.workspace!.branch, 'sk-not-a-real-key', token, pin, 'devices.json', 'SECRET-REASONING', 'secondo-message-']) assert.ok(!all.includes(secret), secret);
+  for (const secret of [home, raw.workspace!.path, raw.workspace!.branch, 'sk-not-a-real-key', token, pin, 'devices.json', 'SECRET-REASONING', 'synolo-message-']) assert.ok(!all.includes(secret), secret);
   assert.ok(raw.output_text.includes('ab'.repeat(24)), 'there is something to hide');
   assert.doesNotMatch(all, /[0-9a-f]{48}(?![0-9a-f])/);
   await api.call('PUT', '/api/secret/openai', { value: '' });
@@ -543,10 +543,10 @@ test('what a phone sees holds no places in the data folder and no secrets', asyn
   assert.match(prompt, /\[cut: \d+ more characters\]$/);
 });
 
-test('places in Secondo\'s folder are taken out of text, and a file in an agent\'s copy keeps its name', () => {
+test('places in Sýnolo\'s folder are taken out of text, and a file in an agent\'s copy keeps its name', () => {
   const clean = cleaner(['sk-secret-value']);
-  assert.equal(clean(`Changed ${home}/worktrees/app-1234/src/a.ts and "${home}/secondo.sqlite".`), 'Changed src/a.ts and "[Secondo’s own folder]".');
-  assert.equal(clean(`${homedir()}/.secondo/remote/key.pem, ~/.secondo and ~/.secondo-notes`), '[Secondo’s own folder], [Secondo’s own folder] and ~/.secondo-notes');
+  assert.equal(clean(`Changed ${home}/worktrees/app-1234/src/a.ts and "${home}/synolo.sqlite".`), 'Changed src/a.ts and "[Sýnolo’s own folder]".');
+  assert.equal(clean(`${homedir()}/.synolo/remote/key.pem, ~/.synolo and ~/.synolo-notes`), '[Sýnolo’s own folder], [Sýnolo’s own folder] and ~/.synolo-notes');
   assert.equal(clean('key sk-secret-value here'), 'key [hidden] here');
 });
 

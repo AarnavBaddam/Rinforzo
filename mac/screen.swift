@@ -3,7 +3,7 @@ import ApplicationServices
 import Carbon.HIToolbox
 import ScreenCaptureKit
 
-// Secondo's eyes and hands on this Mac. It reads one JSON request a line and answers each with one line.
+// Sýnolo's eyes and hands on this Mac. It reads one JSON request a line and answers each with one line.
 //
 // Four ideas come from Freefall (MIT, github.com/walidboulanouar/freefall): number what is on screen so that
 // any model can point at it, take short steps in batches, stop when Esc is pressed twice, and step back when
@@ -13,7 +13,7 @@ struct Fail: Error { let text: String; init(_ text: String) { self.text = text }
 
 /// Marks the events sent from here, to tell them from the user's own.
 let mark: Int64 = 0x4841_524E
-let secondo = "dev.secondo.app"
+let synolo = "dev.synolo.app"
 /// Left out of every picture, and never worked.
 let vaults: Set<String> = ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop", "org.keepassxc.keepassxc", "com.dashlane.Dashlane", "com.lastpass.LastPass", "me.proton.pass.electron", "com.apple.keychainaccess", "com.apple.Passwords", "com.apple.SecurityAgent"]
 
@@ -255,7 +255,7 @@ final class Outline {
   private let most: Int, end = now() + 3, pid: pid_t
   private let toPicture: (CGPoint) -> CGPoint
   private(set) var cut = false
-  /// Secondo's own page, open in some browser.
+  /// Sýnolo's own page, open in some browser.
   private(set) var ownPage = false
   private let port: Int
 
@@ -407,15 +407,15 @@ final class Screen {
   private var awake: NSObjectProtocol?
   private var opened: Set<pid_t> = []
   private var most = 20_000, port = 0
-  /// A browser that shows Secondo's own page, where an agent could answer for the user.
+  /// A browser that shows Sýnolo's own page, where an agent could answer for the user.
   private var offLimits: pid_t?
 
   static var allowed: [String: Bool] { ["accessibility": AXIsProcessTrusted() && CGPreflightPostEventAccess(), "screen": CGPreflightScreenCaptureAccess()] }
 
   func begin(_ r: [String: Any]) throws {
     let may = Self.allowed
-    guard may["accessibility"]!, may["screen"]! else { throw Fail("macOS has not allowed this yet: \(may.filter { !$0.value }.map { $0.key == "screen" ? "Screen Recording" : "Accessibility" }.sorted().joined(separator: " and ")). The user can turn it on in Secondo, under Settings, Your Mac.") }
-    guard onMain({ watcher.start() }) else { throw Fail("Secondo cannot hear the Esc key, so there would be no way to stop. Nothing was done.") }
+    guard may["accessibility"]!, may["screen"]! else { throw Fail("macOS has not allowed this yet: \(may.filter { !$0.value }.map { $0.key == "screen" ? "Screen Recording" : "Accessibility" }.sorted().joined(separator: " and ")). The user can turn it on in Sýnolo, under Settings, Your Mac.") }
+    guard onMain({ watcher.start() }) else { throw Fail("Sýnolo cannot hear the Esc key, so there would be no way to stop. Nothing was done.") }
     most = r["most"] as? Int ?? most
     port = r["port"] as? Int ?? 0
     let hex = UInt32(r["color"] as? String ?? "", radix: 16) ?? 0x3D7FE6
@@ -452,8 +452,8 @@ final class Screen {
   private func windows() -> [(pid: pid_t, app: String, title: String, frame: CGRect)] {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     return list.compactMap { w in
-      // Others float for a reason of their own. Secondo's small window does too, and must be known to be refused.
-      guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, w[kCGWindowLayer as String] as? Int == 0 || bundle(pid) == secondo, let b = w[kCGWindowBounds as String] as? NSDictionary, let f = CGRect(dictionaryRepresentation: b), f.width > 60, f.height > 40 else { return nil }
+      // Others float for a reason of their own. Sýnolo's small window does too, and must be known to be refused.
+      guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, w[kCGWindowLayer as String] as? Int == 0 || bundle(pid) == synolo, let b = w[kCGWindowBounds as String] as? NSDictionary, let f = CGRect(dictionaryRepresentation: b), f.width > 60, f.height > 40 else { return nil }
       return (pid, w[kCGWindowOwnerName as String] as? String ?? "", w[kCGWindowName as String] as? String ?? "", f)
     }
   }
@@ -534,7 +534,7 @@ final class Screen {
     let width = min(1440, Int(display.width))
     scale = CGFloat(width) / display.width
 
-    var mine = app?.bundleIdentifier == secondo
+    var mine = app?.bundleIdentifier == synolo
     let vault = vaults.contains(app?.bundleIdentifier ?? "")
     let outline = Outline(pid: pid, most: most, port: port) { [display, scale] p in CGPoint(x: (p.x - display.minX) * scale, y: (p.y - display.minY) * scale) }
     if !mine, !vault {
@@ -549,7 +549,7 @@ final class Screen {
     let name = app?.localizedName ?? "Nothing"
     var text = ["In front: \(name)\(node.map { $0.title.isEmpty ? "" : ", window \"\(squash($0.title, 100))\"" } ?? ", with no window open")."]
     var others: [String] = []
-    for w in windows() where w.pid != pid && bundle(w.pid) != secondo && !vaults.contains(bundle(w.pid)) {
+    for w in windows() where w.pid != pid && bundle(w.pid) != synolo && !vaults.contains(bundle(w.pid)) {
       let line = w.app + (w.title.isEmpty ? "" : " \"\(squash(w.title, 60))\"")
       if !others.contains(line), others.count < 12 { others.append(line) }
     }
@@ -557,7 +557,7 @@ final class Screen {
     if let bar = element(root, kAXMenuBarAttribute).flatMap(Node.init) { text.append("Menus: \(bar.children.dropFirst().compactMap { Node($0)?.title }.filter { !$0.isEmpty }.joined(separator: ", ")).") }
     if let focus = element(root, kAXFocusedUIElementAttribute).flatMap(Node.init), focus.isText { text.append(focus.secure ? "The cursor is in a password field. Only the user may type there: ask them to." : "Typing goes into: \(Outline.kinds[focus.role] ?? "text") \"\(squash(focus.label, 60))\".") }
     text.append("The picture is \(width) by \(Int((display.height * scale).rounded())). Points are counted in it, from the top left.")
-    if mine { text.append("This is Secondo's own window, which you may not use. Open the app you need.") }
+    if mine { text.append("This is Sýnolo's own window, which you may not use. Open the app you need.") }
     else if vault { text.append("This app keeps passwords, so you cannot see or use it.") }
     else if !outline.lines.isEmpty { text.append("\n" + outline.lines.joined(separator: "\n") + (outline.cut ? "\n[There is more than fits here.]" : "")) }
     else { text.append("The app does not describe what is in its window. Go by the picture, and click at points in it.") }
@@ -572,7 +572,7 @@ final class Screen {
   }
   private func guarded(_ pid: pid_t) throws {
     let id = bundle(pid)
-    if id == secondo || pid == getpid() || pid == offLimits { throw Fail("That is Secondo's own window. Only the user may use it.") }
+    if id == synolo || pid == getpid() || pid == offLimits { throw Fail("That is Sýnolo's own window. Only the user may use it.") }
     if vaults.contains(id) { throw Fail("That app keeps passwords. Only the user may use it.") }
   }
   /// Never type where a password goes.
@@ -583,11 +583,11 @@ final class Screen {
     let focus = element(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute).flatMap(Node.init)
     if focus?.secure == true || (IsSecureEventInputEnabled() && focus?.isText != true) { throw Fail("The cursor is in a password field. Ask the user to type it themselves, then go on.") }
   }
-  /// Secondo's small window has the keyboard without its app being in front.
+  /// Sýnolo's small window has the keyboard without its app being in front.
   private func mayPress() throws {
     guard let has = element(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute) else { return }
     var pid: pid_t = 0
-    if AXUIElementGetPid(has, &pid) == .success, bundle(pid) == secondo { throw Fail("Secondo's own window has the keyboard. Click in the app you want to type in first.") }
+    if AXUIElementGetPid(has, &pid) == .success, bundle(pid) == synolo { throw Fail("Sýnolo's own window has the keyboard. Click in the app you want to type in first.") }
   }
   private func find(_ target: String) throws -> (point: CGPoint, item: Item?) {
     let t = target.trimmingCharacters(in: .whitespaces)
@@ -637,7 +637,7 @@ final class Screen {
     if name.wholeMatch(of: #/https?:\/\/\S+/#) != nil { task.arguments = [name] }
     else if path.hasPrefix("/") { task.arguments = [path] }
     else {
-      if name.lowercased() == "secondo" { throw Fail("Secondo is not for agents to use.") }
+      if name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) == "synolo" { throw Fail("Sýnolo is not for agents to use.") }
       task.arguments = ["-a", name]
     }
     task.standardError = FileHandle.nullDevice
@@ -722,7 +722,7 @@ final class Screen {
         try step(line)
         done += 1
         pause(0.12)
-        // What came to the front may be Secondo's own page.
+        // What came to the front may be Sýnolo's own page.
         if line.hasPrefix("open") { _ = read() }
       } catch let fail as Fail {
         if watcher.stopped { throw fail }
@@ -785,7 +785,7 @@ Thread.detachNewThread {
       reply(out)
     }
   }
-  // Secondo has gone, so nobody is in charge any more.
+  // Sýnolo has gone, so nobody is in charge any more.
   exit(0)
 }
 app.run()

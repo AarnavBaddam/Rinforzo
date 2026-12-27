@@ -69,6 +69,8 @@ export interface ToolboxOptions {
   report(kind: 'tool_start' | 'tool_end', data: Record<string, unknown>, call?: string): void;
   /** What a lead runs its team with. These report themselves. */
   team: { defs: ToolDef[]; call(name: string, args: Json): Promise<string> } | null;
+  /** Answer a question the user asked while you work. Null for workers, which have no such tool. */
+  answerUser?: ((answer: string) => string[]) | null;
 }
 
 interface Entry { def: ToolDef; detail(a: Json): string; run(a: Json): ToolResult | string | Promise<ToolResult | string> }
@@ -108,6 +110,11 @@ export class Toolbox implements Tools {
     if (o.app) { this.addBrowser(); this.addSimulator(o.root); }
     if (o.screen) this.addScreen(o.screen);
     if (o.config().web) { this.addWeb(); this.found(o.given); }
+    if (o.answerUser) {
+      this.add(define('answer_user', 'Answers a question the user asked while you work; the user sees it at once. Only for a question marked as one from the user.', { answer: text('A few plain sentences.') }, ['answer']),
+        (a) => String(a.answer ?? ''),
+        (a) => { o.answerUser!(need(a, 'answer')); return 'Answered the question. Go on with your work.'; });
+    }
     if (o.asks) {
       this.add(define('ask_user', 'Ask the user a question and wait for the answer. They may be away, so only ask when you cannot sensibly go on without it.', { question: text('One clear question.') }, ['question']),
         (a) => String(a.question ?? ''),
@@ -421,7 +428,7 @@ export class Toolbox implements Tools {
   private address(raw: string): URL {
     let url: URL;
     try { url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`); } catch { throw new ManifestError(`${raw} is not an address.`); }
-    if (isLocalHost(url.hostname) && Number(url.port || 80) === this.o.port) throw new ManifestError('That is Secondo itself, which agents may not use.');
+    if (isLocalHost(url.hostname) && Number(url.port || 80) === this.o.port) throw new ManifestError('That is Sýnolo itself, which agents may not use.');
     return url;
   }
   private page(): Browser {

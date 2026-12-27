@@ -41,8 +41,6 @@ export interface Config {
   web: boolean;
   worktree: { branchPrefix: string };
   browser: { bin: string; show: boolean };
-  /** How many at once. For local models that is `local.parallel`. */
-  concurrency: Record<Exclude<AgentId, 'local'>, number>;
   /** How much of a team's work each one gets, next to the others. The lead is told, and reminded. */
   workload: Record<AgentId, Workload>;
   /** Whether the lead may also hire a second agent of its own kind. */
@@ -51,6 +49,7 @@ export interface Config {
   autoContinue: boolean;
   /** How often a lead gets to see what its workers are doing, in minutes. */
   checkEveryMin: number;
+  /** Working-time limits in minutes. 0 is no limit. */
   taskTimeoutMin: number;
   runTimeoutMin: number;
   /** Prompts and outputs stay in memory only unless this is on. */
@@ -71,6 +70,8 @@ export interface Config {
   gitFolders: string[];
   /** Existing configs are seeded from recentProjects exactly once. */
   projectsSeeded: boolean;
+  /** Existing configs had their old forced time limits cleared to none, exactly once. */
+  timeLimitsReset: boolean;
 }
 
 export const DEFAULTS: Config = {
@@ -83,16 +84,16 @@ export const DEFAULTS: Config = {
   allow: { full: false, screen: false },
   remote: { enabled: false, port: 4518, full: false },
   web: true,
-  worktree: { branchPrefix: 'secondo' },
+  worktree: { branchPrefix: 'synolo' },
   browser: { bin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', show: false },
-  concurrency: { claude: 2, codex: 3 },
   // A model on this Mac costs nothing to run.
   workload: { claude: 'normal', codex: 'normal', local: 'more' },
   leadHelps: false,
   autoContinue: true,
   checkEveryMin: 3,
-  taskTimeoutMin: 15,
-  runTimeoutMin: 60,
+  // 0 is no limit.
+  taskTimeoutMin: 0,
+  runTimeoutMin: 0,
   saveContent: false,
   retentionDays: 30,
   telemetry: 'standard',
@@ -104,10 +105,11 @@ export const DEFAULTS: Config = {
   projects: [],
   gitFolders: [],
   projectsSeeded: false,
+  timeLimitsReset: false,
 };
 
 export function dataDir(): string {
-  const dir = process.env.SECONDO_HOME ?? join(homedir(), '.secondo');
+  const dir = process.env.SYNOLO_HOME ?? join(homedir(), '.synolo');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
@@ -116,7 +118,7 @@ export function dataDir(): string {
 export function phoneBar({ allow, remote }: Config): string | null {
   if (allow.full && remote.full) return null;
   const where = [!allow.full && '“Full access” under Permissions', !remote.full && '“Phones may use full access” under Phone'].filter(Boolean).join(' and ');
-  return `Phones may not use full access. To allow it, open Settings in Secondo on your Mac and turn on ${where}.`;
+  return `Phones may not use full access. To allow it, open Settings in Sýnolo on your Mac and turn on ${where}.`;
 }
 
 /** A folder with nothing in it, to start agents in that should only see what they are sent. */
@@ -154,9 +156,8 @@ const CHOICES: Record<string, readonly string[]> = {
   'claude.effort': EFFORTS, 'codex.effort': EFFORTS, 'local.effort': EFFORTS,
 };
 const RANGES: Record<string, [number, number]> = {
-  port: [1024, 65535], 'remote.port': [1024, 65535], checkEveryMin: [1, 30], taskTimeoutMin: [1, 240], runTimeoutMin: [1, 720], retentionDays: [1, 3650],
+  port: [1024, 65535], 'remote.port': [1024, 65535], checkEveryMin: [1, 30], taskTimeoutMin: [0, 10080], runTimeoutMin: [0, 10080], retentionDays: [1, 3650],
   'local.maxTokens': [16, 131072], 'local.idleMin': [0, 720], 'local.parallel': [0, 8], 'bench.runs': [2, 50], 'bench.maxTokens': [16, 4096], 'bench.thresholdPct': [0.1, 50],
-  'concurrency.claude': [1, 8], 'concurrency.codex': [1, 8],
 };
 
 function normalizeLegacyClaude(model: string): string {
@@ -172,7 +173,7 @@ function tidyModels(list: unknown[]): LocalModel[] {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   return list.filter(isPlain).map((m) => ({ id: text(m.id), name: text(m.name), url: text(m.url).replace(/\/+$/, ''), start: text(m.start) || null, model: text(m.model) || null, ...(typeof m.openrouter === 'string' && m.openrouter.trim() ? { openrouter: m.openrouter.trim() } : {}) }));
 }
-/** Words the `secondo model` command uses itself. */
+/** Words the `synolo model` command uses itself. */
 const TAKEN = ['add', 'remove', 'stop'];
 function modelProblems(models: LocalModel[]): string[] {
   if (!models.length) return ['There has to be at least one local model'];
@@ -223,10 +224,17 @@ export function loadConfig(): Config {
   if (typeof wish === 'number' && wish > 1 && old.parallel === undefined) (saved as Plain).local = { ...old, parallel: Math.min(Math.round(wish), 8) };
   const config = settle(merge(structuredClone(DEFAULTS), saved));
   // Seed once from the old recent list, including the empty case. The marker prevents a removed
-  // project from being reintroduced on the next launch.
-  if (!config.projectsSeeded) {
-    const projects = (isPlain(saved) && Object.hasOwn(saved, 'projects')) ? config.projects : config.recentProjects.filter((p) => existsSync(p) && (() => { try { return statSync(p).isDirectory(); } catch { return false; } })());
-    return saveConfig(config, { projects: [...new Set(projects)], projectsSeeded: true });
+  // project from being reintroduced on the next launch. The same way, clear the time limits a user
+  // was given before there was a choice: once, so a limit set after this stays.
+  if (!config.projectsSeeded || !config.timeLimitsReset) {
+    const patch: Record<string, unknown> = {};
+    if (!config.projectsSeeded) {
+      const projects = (isPlain(saved) && Object.hasOwn(saved, 'projects')) ? config.projects : config.recentProjects.filter((p) => existsSync(p) && (() => { try { return statSync(p).isDirectory(); } catch { return false; } })());
+      patch.projects = [...new Set(projects)];
+      patch.projectsSeeded = true;
+    }
+    if (!config.timeLimitsReset) { patch.taskTimeoutMin = 0; patch.runTimeoutMin = 0; patch.timeLimitsReset = true; }
+    return saveConfig(config, patch);
   }
   const bad = problems(config);
   if (bad.length) throw new Error(`${file()}: ${bad.join('; ')}`);
@@ -247,7 +255,10 @@ function changed(value: Plain, base: Plain): Plain {
 }
 
 export function saveConfig(current: Config, patch: unknown): Config {
+  // A file written by this version has had the old forced limits cleared, even on a fresh install
+  // where loadConfig never got to say so. Only a file from an older version is reset on load.
   const next = settle(merge(current, patch));
+  next.timeLimitsReset = true;
   const bad = problems(next);
   if (bad.length) throw new Error(bad.join('; '));
   const tmp = `${file()}.${process.pid}.tmp`;
@@ -257,7 +268,7 @@ export function saveConfig(current: Config, patch: unknown): Config {
 }
 
 // Secrets live in the macOS Keychain, never in the config file or the event log.
-const SERVICE = process.env.SECONDO_KEYCHAIN_SERVICE ?? 'dev.secondo';
+const SERVICE = process.env.SYNOLO_KEYCHAIN_SERVICE ?? 'dev.synolo';
 const run = (args: string[], input?: string) =>
   new Promise<{ code: number; out: string }>((resolve) => {
     const child = execFile('/usr/bin/security', args, (error, stdout) =>
@@ -282,7 +293,7 @@ const cache = new Map<SecretName, string | null>();
 export async function getSecret(name: SecretName): Promise<string | null> {
   const hit = cache.get(name);
   if (hit !== undefined) return hit;
-  if (process.env.SECONDO_NO_KEYCHAIN) return null;
+  if (process.env.SYNOLO_NO_KEYCHAIN) return null;
   const { code, out } = await run(['find-generic-password', '-s', SERVICE, '-a', name, '-w']);
   // Stored as base64 so that no character needs quoting.
   const value = code === 0 && out.trim() ? Buffer.from(out.trim(), 'base64').toString('utf8') : null;
@@ -291,7 +302,7 @@ export async function getSecret(name: SecretName): Promise<string | null> {
 }
 
 export async function setSecret(name: SecretName, value: string | null): Promise<void> {
-  if (process.env.SECONDO_NO_KEYCHAIN) { cache.set(name, value); return; }
+  if (process.env.SYNOLO_NO_KEYCHAIN) { cache.set(name, value); return; }
   if (value === null) {
     await run(['delete-generic-password', '-s', SERVICE, '-a', name]);
   } else {

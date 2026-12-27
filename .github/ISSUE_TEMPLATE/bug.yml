@@ -38,7 +38,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Secondo version and macOS version
-      placeholder: Secondo 0.10.0, macOS 26.1
+      label: Sýnolo version and macOS version
+      placeholder: Sýnolo 0.12.0, macOS 26.1
     validations:
       required: true

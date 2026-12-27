@@ -81,8 +81,8 @@ test('legacy recent projects seed the list once, and a removed project stays rem
   mkdirSync(home, { recursive: true });
   const project = makeRepo('seed-existing');
   const missing = join(scratch, 'seed-gone');
-  const oldHome = process.env.SECONDO_HOME;
-  process.env.SECONDO_HOME = home;
+  const oldHome = process.env.SYNOLO_HOME;
+  process.env.SYNOLO_HOME = home;
   try {
     writeFileSync(join(home, 'config.json'), JSON.stringify({ recentProjects: [project, missing] }));
     const seeded = loadConfig();
@@ -90,7 +90,7 @@ test('legacy recent projects seed the list once, and a removed project stays rem
     assert.equal(seeded.projectsSeeded, true);
     saveConfig(seeded, { projects: [] });
     assert.deepEqual(loadConfig().projects, []);
-  } finally { process.env.SECONDO_HOME = oldHome; }
+  } finally { process.env.SYNOLO_HOME = oldHome; }
 });
 
 test('projects are found from where the user has worked before', () => {

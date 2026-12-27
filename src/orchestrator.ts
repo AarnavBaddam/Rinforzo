@@ -3,7 +3,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { clip } from './adapters/base.ts';
-import { report, Watch, warnings, type Worker } from './checkin.ts';
+import { facts, report, Watch, warnings, type Worker } from './checkin.ts';
 import { dataDir, phoneBar, type Config } from './config.ts';
 import { checkedFile, holdsHome, ManifestError, within } from './files.ts';
 import { applyPatch, changedFiles, collectDiff, repoState } from './git.ts';
@@ -36,7 +36,7 @@ export type Broadcast =
   | { type: 'remote'; remote: RemoteStatus }
   | { type: 'queue'; queue: QueueState };
 
-export interface QueueState { items: { id: string; threadId: string; prompt: string; sending?: true }[]; paused: Record<string, SavedQueuePause> }
+export interface QueueState { items: { id: string; threadId: string; prompt: string; sending?: true; ask?: true }[]; paused: Record<string, SavedQueuePause> }
 export interface RunRequest {
   /** Any run of the conversation this one goes on with. */
   continues?: string | null;
@@ -59,15 +59,17 @@ export interface RunRequest {
   files?: string[];
   output?: OutputFormat;
   timeoutMin?: number;
+  /** A question the user asks while a run works, answered with answer_user. */
+  ask?: boolean;
   /** It comes from a phone. That only ever takes something away. */
   phone?: boolean;
 }
-/** What Secondo itself may add to a run. Never taken from a request. */
-interface Own { auto?: boolean }
+/** What Sýnolo itself may add to a run. Never taken from a request. */
+interface Own { auto?: boolean; question?: boolean }
 
 export interface DelegateRequest {
   agent: AgentId; title: string; task: string; role?: string; context?: string; success_criteria?: string;
-  files?: string[]; output?: OutputFormat; write?: boolean; app_control?: boolean; full_access?: boolean; screen?: boolean; timeout_minutes?: number; effort?: string | null;
+  files?: string[]; output?: OutputFormat; write?: boolean; app_control?: boolean; full_access?: boolean; screen?: boolean; effort?: string | null;
   /** One of the user's local models, for the local agent. */
   local_model?: string;
   /** Why a writing job goes to someone other than the member who should do most of the work. */
@@ -125,6 +127,8 @@ interface Told {
   text: string;
   /** Files it comes with that the agent was not sent. */
   files: string[];
+  /** A question from the user, answered with answer_user. */
+  ask?: boolean;
   /** In a result that is being sent right now. */
   out: boolean;
 }
@@ -135,8 +139,10 @@ interface Live {
   reason: 'cancelled' | 'timed_out' | null;
   done: Promise<void>;
   artifacts: DiffArtifact[];
-  /** Working time left, in ms. */
-  left: number;
+  /** Working time left, in ms. Null when there is no limit. */
+  left: number | null;
+  /** Working time used so far, in ms. */
+  usedMs: number;
   answers: Map<string, (answer: Answer) => void>;
   /** Earlier tasks whose changes were already in its copy. */
   includes?: string[];
@@ -147,7 +153,7 @@ interface Live {
   toolCalls: number;
   activeTools: Set<string>;
   quietNoted: boolean;
-  /** Opens a real message in a tool result. Only this agent and Secondo know it. */
+  /** Opens a real message in a tool result. Only this agent and Sýnolo know it. */
   marker: string;
   inbox: Told[];
   /** Nothing can reach it any more, though its end may take a moment. */
@@ -157,6 +163,10 @@ interface Live {
   watch: Watch;
   /** The last report a lead got of its workers, and the last event it covered. */
   checked: { at: number; seq: number };
+  /** Questions delivered and still open. */
+  openQuestions: { id: string; text: string }[];
+  /** Any question has been delivered in this run. */
+  everAsked: boolean;
 }
 
 /** Enough to keep one local model busy with small jobs through a long run. */
@@ -169,7 +179,7 @@ const RESUME_GRACE_MS = 60_000;
 const RESUME_GUESS_MS = 60 * 60_000;
 /** Limits hit one after the other, with nothing finished in between, before it stops trying. */
 const RESUME_MOST = 6;
-/** Waiting for longer than this past the reset, with Secondo closed, means that the user has moved on. */
+/** Waiting for longer than this past the reset, with Sýnolo closed, means that the user has moved on. */
 const RESUME_STALE_MS = 24 * 60 * 60_000;
 const CONTINUE = 'The plan’s limit that stopped you has reset. Go on with the task from where you stopped. Check first what is already done, and do not do it twice.';
 /** The longest message that fits in a tool result, next to the result itself. */
@@ -235,11 +245,12 @@ export class Orchestrator {
       for (const item of this.queueItems) this.queuePaused[item.threadId] = { reason: 'restarted' };
       this.persistQueue();
     } else this.store.clearQueue();
-    // Leads have their own pool: sharing one with their own delegates could deadlock.
-    this.pools = new Pools((pool) => (pool === 'lead' ? 4 : pool.startsWith('full:') ? 1 : pool === 'local' ? this.localJobs() : this.config().concurrency[pool as 'claude' | 'codex']));
+    // Leads have their own pool: sharing one with their own delegates could deadlock. Only the local
+    // model keeps a limit at all: a cloud model runs on somebody else's computer, so it never waits.
+    this.pools = new Pools((pool) => (pool === 'local-lead' ? 4 : pool.startsWith('full:') ? 1 : pool === 'local' ? this.localJobs() : Number.POSITIVE_INFINITY));
     for (const task of this.store.unfinished()) {
       const endedAt = Date.now();
-      const error = 'Secondo stopped while this was running.';
+      const error = 'Sýnolo stopped while this was running.';
       this.store.saveTask({
         ...task, state: 'failed', endedAt, asks: [],
         result: { status: 'failed', summary: '', artifacts: [], usage: {}, limit: null, timing: { queuedMs: 0, firstTokenMs: null, totalMs: endedAt - task.createdAt }, error },
@@ -280,9 +291,9 @@ export class Orchestrator {
     this.broadcast({ type: 'queue', queue: this.queue() });
   }
   queue(): QueueState {
-    return { items: this.queueItems.map(({ id, threadId, prompt, sending }) => ({ id, threadId, prompt, ...(sending ? { sending: true as const } : {}) })), paused: structuredClone(this.queuePaused) };
+    return { items: this.queueItems.map(({ id, threadId, prompt, sending, request }) => ({ id, threadId, prompt, ...(sending ? { sending: true as const } : {}), ...(request.ask === true ? { ask: true as const } : {}) })), paused: structuredClone(this.queuePaused) };
   }
-  enqueue(req: RunRequest): { id: string; threadId: string; prompt: string } {
+  enqueue(req: RunRequest): { id: string; threadId: string; prompt: string; sending?: boolean } {
     if (!req.continues) throw new ManifestError('Choose the conversation this message continues.');
     const before = this.thread(req.continues);
     if (!before.length) throw new ManifestError('That conversation is gone.');
@@ -292,6 +303,10 @@ export class Orchestrator {
     this.queueItems.push(item);
     this.persistQueue();
     const last = before.at(-1)!;
+    if (req.ask === true) {
+      try { const { sending } = this.sendNow(item.id); return { id: item.id, threadId, prompt: item.prompt, sending }; }
+      catch (error) { this.queueItems = this.queueItems.filter((i) => i !== item); this.persistQueue(); throw error; }
+    }
     if (TERMINAL.includes(last.state) && !this.queuePaused[threadId]) this.startQueued(threadId, last.id);
     return { id: item.id, threadId, prompt: item.prompt };
   }
@@ -354,7 +369,7 @@ export class Orchestrator {
   private sendQueued(item: SavedQueueItem, continues: string): TaskView {
     this.advancedRuns.add(continues);
     try {
-      const view = this.startRun({ ...item.request, continues } as RunRequest);
+      const view = this.startRun({ ...item.request, continues } as RunRequest, item.request.ask === true ? { question: true } : {});
       this.queueItems = this.queueItems.filter((i) => i !== item);
       this.persistQueue();
       return view;
@@ -391,7 +406,7 @@ export class Orchestrator {
     const live = this.live.get(runId);
     if (!live || item.prompt.length > mostTold(live.view.agent)) return;
     const files = ((item.request.files as string[] | undefined) ?? []).filter((f) => !live.view.files.includes(f));
-    live.inbox.push({ id: item.id, from: 'user', text: item.prompt, files, out: false });
+    live.inbox.push({ id: item.id, from: 'user', text: item.prompt, files, out: false, ...(item.request.ask === true ? { ask: true } : {}) });
   }
   /** May a phone steer work with these permissions? Using the screen counts as full access: it reaches as far. */
   phoneMay(p: TaskView['permissions']): boolean { return !(p.full || p.screen) || phoneBar(this.config()) === null; }
@@ -401,8 +416,11 @@ export class Orchestrator {
     if (view.parentId || this.shuttingDown) return;
     if (view.result?.limit?.resume) this.resting.set(view.threadId, view.id);
     const mine = this.queueItems.filter((i) => i.threadId === view.threadId);
+    // A question the run did not live to see does not start a new run on its own; the others still do, as before.
+    if (view.state !== 'completed') for (const item of mine) if (item.sending && item.request.ask === true) delete item.sending;
     // What the user sent at once, but the run did not live to see. It goes out whatever became of the run.
-    const [now, ...later] = mine.filter((i) => i.sending).sort((a, b) => a.sending! - b.sending!);
+    // Work goes before questions: a run started by a question is told to change nothing, so it is no place to hand work to.
+    const [now, ...later] = mine.filter((i) => i.sending).sort((a, b) => Number(a.request.ask === true) - Number(b.request.ask === true) || a.sending! - b.sending!);
     if (mine.length === (now ? 1 + later.length : 0)) delete this.queuePaused[view.threadId];
     else if (view.state !== 'completed') this.queuePaused[view.threadId] = { reason: view.state === 'cancelled' ? 'stopped' : view.result?.limit?.resume && !now ? 'limit' : 'failed' };
     if (!now) {
@@ -439,15 +457,22 @@ export class Orchestrator {
     return live && TERMINAL.includes(live.view.state) ? live.inbox.filter((m) => m.from === 'lead').map((m) => m.text) : [];
   }
 
-  /** What Secondo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
+  /** What Sýnolo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
   private async withNews(live: Live, name: string, result: ToolResult, sent?: Promise<boolean>): Promise<ToolResult> {
     const { view, marker } = live;
-    const news = await this.checkIn(live, result.ok && (name === 'check_tasks' || name === 'wait_for_tasks')).catch(() => '');
+    const asked = live.inbox.some((m) => !m.out && m.ask);
+    const news = await this.checkIn(live, result.ok && (name === 'check_tasks' || name === 'wait_for_tasks') || asked).catch(() => '');
     // From here on nothing waits, so a message is either in this result or still in the inbox.
     const told = live.closed || live.stop.signal.aborted || view.state !== 'running' ? [] : live.inbox.filter((m) => !m.out);
     const clean = (text: string) => text.replaceAll(marker, '[left out]');
-    const blocks = told.map((m) => `\n\n${marker}\nA message from ${m.from === 'lead' ? 'your lead' : 'the user'}, sent while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}`).join('');
-    const tail = `${news && `\n\n${clean(news)}`}${blocks}`;
+    const reminder = name !== 'answer_user' ? [...live.openQuestions] : [];
+    const questionBlock = (m: Told) => `\n\n${marker}\nA question from the user, asked while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}\nIf you have not answered this yet, answer it now with answer_user, then go on with your work. It does not change your task.`;
+    const messageBlock = (m: Told) => `\n\n${marker}\nA message from ${m.from === 'lead' ? 'your lead' : 'the user'}, sent while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}`;
+    const blocks = told.map((m) => m.ask && m.from === 'user' ? questionBlock(m) : messageBlock(m)).join('');
+    const reminderLine = reminder.length ? `\n\nReminder from Sýnolo: the user still waits for ${reminder.length === 1 ? 'your answer to' : 'answers to'} ${reminder.map((q) => `\u201c${q.text.slice(0, 300)}\u201d`).join(' ')}. Use answer_user now.` : '';
+    let beforeMarker = news;
+    if (told.some((m) => m.ask)) beforeMarker = [news, facts({ usedMs: live.usedMs, leftMs: live.left === null ? null : Math.max(live.left, 0), plan: view.plan, waiting: this.children(view.id).filter((c) => c.state === 'queued').length, solo: !view.permissions.delegate, team: view.team, usual: this.store.usualJobTimes() })].filter(Boolean).join('\n\n');
+    const tail = `${beforeMarker ? `\n\n${clean(beforeMarker)}` : ''}${reminderLine}${blocks}`;
     if (told.length) {
       for (const m of told) m.out = true;
       if (sent) {
@@ -463,7 +488,10 @@ export class Orchestrator {
     const mine = told.filter((m) => m.out && live.inbox.includes(m));
     if (!ok) { for (const m of mine) m.out = false; return; }
     live.inbox = live.inbox.filter((m) => !mine.includes(m));
-    for (const { id, from, text, files } of mine) this.emit(live.view, 'told', { id, from, text, ...(files.length ? { files } : {}) });
+    for (const m of mine) {
+      this.emit(live.view, 'told', { id: m.id, from: m.from, text: m.text, ...(m.files.length ? { files: m.files } : {}), ...(m.ask ? { ask: true } : {}) });
+      if (m.ask) { live.everAsked = true; if (!live.openQuestions.some((q) => q.id === m.id)) live.openQuestions.push({ id: m.id, text: m.text }); }
+    }
     const gone = new Set(mine.map((m) => m.id));
     if (!this.queueItems.some((i) => gone.has(i.id))) return;
     this.queueItems = this.queueItems.filter((i) => !gone.has(i.id));
@@ -511,7 +539,7 @@ export class Orchestrator {
       const live = this.live.get(view.id)!;
       const { write, full } = view.permissions;
       return {
-        id: view.id, agent: view.agent, role: view.role, title: view.title, writes: write, usedMs: view.limits.timeoutMs - live.left, limitMs: view.limits.timeoutMs,
+        id: view.id, agent: view.agent, role: view.role, title: view.title, writes: write, usedMs: live.usedMs, limitMs: view.limits.timeoutMs,
         calls: live.toolCalls, quietMs: now - live.lastActivity, asking: view.asks.length > 0, waiting: live.waiting, saying: view.output_text, watch: live.watch,
         files: write ? await this.changedSoFar(view, full) : null,
       };
@@ -560,7 +588,7 @@ export class Orchestrator {
     try {
       this.startRun({
         continues: view.id, prompt: CONTINUE, agent: view.agent, mode: view.role === 'lead' ? 'team' : 'solo', team: view.team, projectDir: view.projectDir, files: view.files,
-        write: p.write, app: p.app, full: p.full, screen: p.screen, model: view.model, effort: view.effort, efforts: view.efforts, timeoutMin: view.limits.timeoutMs / 60_000, phone: view.phone,
+        write: p.write, app: p.app, full: p.full, screen: p.screen, model: view.model, effort: view.effort, efforts: view.efforts, timeoutMin: view.limits.timeoutMs === null ? 0 : view.limits.timeoutMs / 60_000, phone: view.phone,
       }, { auto: true });
       if (this.queuePaused[threadId]?.reason === 'limit') { delete this.queuePaused[threadId]; this.persistQueue(); }
     } catch (error) {
@@ -725,14 +753,15 @@ export class Orchestrator {
     const write = full || req.write === true;
     const app = write || req.app === true;
     if (app && !full && !projectDir) throw new ManifestError(`Choose a project folder before allowing ${write ? 'code changes' : 'app control'}.`);
-    const minutes = clampMinutes(req.timeoutMin, config.runTimeoutMin, 720);
+    const minutes = clampMinutes(req.timeoutMin, config.runTimeoutMin, 10080);
+    const timeoutMs = minutes === 0 ? null : minutes * 60_000;
     const id = newId();
     const history = conversation(before, agent === 'local' ? 10_000 : 40_000, full, (t) => this.soFar(t, agent === 'local' ? 2500 : 8000), (t) => this.toldIn(t));
     return this.start({
       id, rootId: id, parentId: null, threadId: before[0]?.threadId ?? id, agent, role: mode === 'team' ? 'lead' : 'solo', title: clip(prompt.split('\n')[0], 90), prompt,
-      successCriteria: '', context: [mode === 'team' ? permissionNote({ write, app, full, screen }) : '', history].filter(Boolean).join('\n\n'),
+      successCriteria: '', context: [mode === 'team' ? permissionNote({ write, app, full, screen }) : '', history, own.question ? 'This is only a question, answer it from this conversation and what you can read, start no work and change nothing.' : ''].filter(Boolean).join('\n\n'),
       files: checkFiles(projectDir, req.files), output: req.output ?? 'answer', model: req.model || null, effort: req.effort ?? null, efforts: req.efforts, projectDir,
-      limits: { timeoutMs: minutes * 60_000, maxTokens: maxTokens(agent, config) }, deadline: Date.now() + minutes * 60_000,
+      limits: { timeoutMs, maxTokens: maxTokens(agent, config) }, deadline: timeoutMs === null ? null : Date.now() + timeoutMs,
       permissions: { tools: true, write, app, delegate: mode === 'team', full, screen },
       team: this.teamFor(mode, agent, req.team ?? [...AGENTS], config.leadHelps), createdAt: Date.now(), ...(phone ? { phone } : {}), ...own,
     });
@@ -745,7 +774,7 @@ export class Orchestrator {
     if (!p.permissions.delegate) throw new ManifestError('This agent may not delegate.');
     if (!p.team.includes(req.agent)) throw new ManifestError(`${req.agent} is not on this team. Available: ${p.team.join(', ')}.`);
     if (!String(req.task ?? '').trim()) throw new ManifestError('The delegated task is empty.');
-    if (this.children(parentId).length >= MAX_CHILDREN) throw new ManifestError(`This run already has ${MAX_CHILDREN} delegated tasks, the most allowed.`);
+    if (this.children(parentId).filter((c) => !TERMINAL.includes(c.state)).length >= MAX_CHILDREN) throw new ManifestError(`This run already has ${MAX_CHILDREN} delegated tasks still open, the most allowed.`);
     // Full access inherits from the lead unless the lead says otherwise, so delegates
     // do not silently lose the write tools the user granted for the run.
     const full = req.full_access ?? p.permissions.full;
@@ -769,12 +798,14 @@ export class Orchestrator {
     const wanted = req.agent === 'local' && req.local_model ? String(req.local_model) : null;
     const chosen = wanted ? findModel(models, wanted) : null;
     if (wanted && !chosen) throw new ManifestError(`There is no local model called ${wanted}. You have: ${models.map((m) => m.name).join(', ')}.`);
-    const timeoutMs = Math.min(clampMinutes(req.timeout_minutes, config.taskTimeoutMin, 240) * 60_000, parent.left);
+    // The limit is the user's own setting, never the lead's. A child of a lead with a limit may not outlive it.
+    const ownMs = config.taskTimeoutMin === 0 ? null : config.taskTimeoutMin * 60_000;
+    const timeoutMs = parent.left === null ? ownMs : ownMs === null ? parent.left : Math.min(ownMs, parent.left);
     const view = this.start({
       id: newId(), rootId: p.rootId, parentId, threadId: p.threadId, agent: req.agent, role: clip(req.role || (write ? 'implementer' : app ? 'tester' : screen ? 'operator' : 'helper'), 40),
       title: clip(req.title || req.task, 90), prompt: req.task, successCriteria: req.success_criteria ?? '', context: req.context ?? '',
       files: checkFiles(p.projectDir, req.files), output: req.output ?? 'answer', model: chosen?.id ?? null, effort: req.effort ?? p.efforts?.[req.agent] ?? config[req.agent === 'claude' ? 'claude' : req.agent === 'codex' ? 'codex' : 'local'].effort, projectDir: p.projectDir,
-      limits: { timeoutMs, maxTokens: maxTokens(req.agent, config) }, deadline: Date.now() + timeoutMs,
+      limits: { timeoutMs, maxTokens: maxTokens(req.agent, config) }, deadline: timeoutMs === null ? null : Date.now() + timeoutMs,
       permissions: { tools: true, write, app, delegate: false, full, screen }, team: [], createdAt: Date.now(), ...(p.phone ? { phone: true } : {}),
     });
     this.emit(p, 'delegated', { childId: view.id, to: view.agent, role: view.role, title: view.title, write, app, full, screen, ...(why ? { why: clip(why, 200) } : {}) });
@@ -811,7 +842,7 @@ export class Orchestrator {
     if (!lead) return [];
     const { workload } = this.config();
     const jobs = this.children(leadId);
-    if (jobs.length >= MAX_CHILDREN) return [];
+    if (jobs.filter((j) => !TERMINAL.includes(j.state)).length >= MAX_CHILDREN) return [];
     return lead.team.filter((a) => workload[a] === 'more' && jobs.every((j) => j.agent !== a || TERMINAL.includes(j.state)) && !['failed', 'timed_out'].includes(jobs.findLast((j) => j.agent === a)?.state ?? ''));
   }
   /** How far a run got that did not finish, for whoever goes on with it. */
@@ -832,21 +863,34 @@ export class Orchestrator {
 
   eventsOf(rootId: string): RunEvent[] { return this.events.get(rootId) ?? this.store.events(rootId); }
   /** What the user said to a run while it worked. */
-  private toldIn(t: TaskView): string[] { return this.eventsOf(t.rootId).filter((e) => e.taskId === t.id && e.kind === 'told' && e.data.from === 'user' && e.data.text).map((e) => String(e.data.text)); }
+  private toldIn(t: TaskView): string[] {
+    return this.eventsOf(t.rootId).filter((e) => e.taskId === t.id && ((e.kind === 'told' && e.data.from === 'user' && e.data.text) || (e.kind === 'replied' && e.data.text)))
+      .map((e) => e.kind === 'told' ? `User, while it worked: ${String(e.data.text)}` : `${AGENT_LABEL[t.agent]}, while it worked: ${String(e.data.text)}`);
+  }
 
+  /** Answer a question the user asked while this run works. Returns the ids it answered. */
+  answerUser(live: Live, answer: string): string[] {
+    const text = String(answer ?? '').trim();
+    if (!text) throw new ManifestError('The answer is empty. Write a few plain sentences, or say that you cannot tell.');
+    if (!live.everAsked) throw new ManifestError('The user has asked nothing in this run yet. Only answer a question marked as one from the user.');
+    const ids = live.openQuestions.map((q) => q.id);
+    live.openQuestions = [];
+    this.emit(live.view, 'replied', { ids, text: text.slice(0, 4000) });
+    return ids;
+  }
   toolsForToken(token: string): Tools | null { return this.tokens.get(token) ?? null; }
 
   private start(manifest: TaskManifest): TaskView {
     const view: TaskView = {
       ...manifest, contextPrompt: manifest.context, context: null, state: 'queued', startedAt: null, endedAt: null, firstTokenAt: null, output_text: '', plan: null,
-      workspace: null, asks: [], result: null, contentKept: true, using: null,
+      workspace: null, asks: [], result: null, contentKept: true, using: null, usedMs: 0, waitsFor: null,
     };
-    const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
-      marker: `[[secondo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 } };
+    const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, usedMs: 0, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
+      marker: `[[synolo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 }, openQuestions: [], everAsked: false };
     this.live.set(view.id, live);
     this.emit(view, 'queued', { role: view.role });
     this.changed(view);
-    live.done = this.execute(live, manifest).catch((error) => { console.error('secondo: task crashed', error); });
+    live.done = this.execute(live, manifest).catch((error) => { console.error('synolo: task crashed', error); });
     this.evict();
     return view;
   }
@@ -856,7 +900,7 @@ export class Orchestrator {
     const { write, app, delegate, full, screen, tools: mayLook } = manifest.permissions;
     /** It works on the real files itself, so no copy is made. */
     const ledger = full && !delegate ? new Ledger(view.id, manifest.projectDir ?? homedir()) : null;
-    const pool = delegate ? 'lead' : view.agent;
+    const pool = delegate && view.agent === 'local' ? 'local-lead' : view.agent;
     let release: (() => void) | null = null;
     let releaseFiles: (() => void) | null = null;
     let made: Made | null = null;
@@ -874,14 +918,22 @@ export class Orchestrator {
     let last = Date.now();
     const clock = setInterval(() => {
       const now = Date.now();
-      if (view.state === 'running' && !live.waiting && !this.waitsForUser(view)) live.left -= Math.min(now - last, 2000);
+      if (view.state === 'running' && !live.waiting && !this.waitsForUser(view)) {
+        const step = Math.min(now - last, 2000);
+        live.usedMs += step;
+        view.usedMs = live.usedMs;
+        if (live.left !== null) live.left -= step;
+      }
       last = now;
-      if (live.left <= 0) { live.reason ??= 'timed_out'; stop.abort(); }
+      if (live.left !== null && live.left <= 0) { live.reason ??= 'timed_out'; stop.abort(); }
     }, 250);
     try {
+      view.waitsFor = pool === 'local' || pool === 'local-lead' ? 'local' : null;
+      this.changed(view);
       release = await this.pools.acquire(pool, stop.signal);
       // Two agents of one team on the same real files would overwrite each other.
-      if (ledger) releaseFiles = await this.pools.acquire(`full:${view.rootId}`, stop.signal);
+      if (ledger) { view.waitsFor = 'full'; this.changed(view); releaseFiles = await this.pools.acquire(`full:${view.rootId}`, stop.signal); }
+      view.waitsFor = null;
       view.state = 'running';
       view.startedAt = Date.now();
       this.emit(view, 'started', {});
@@ -915,6 +967,7 @@ export class Orchestrator {
             this.emit(view, kind, data);
           },
           team: delegate ? teamTools(this, view, this.config().checkEveryMin, this.localRoom().models) : null,
+          answerUser: view.parentId === null ? (answer) => this.answerUser(live, answer) : null,
         });
         const own = box;
         tools = {
@@ -993,6 +1046,7 @@ export class Orchestrator {
     release?.();
 
     this.flushText();
+    view.waitsFor = null;
     const state: TaskState = live.reason ?? (error ? 'failed' : 'completed');
     if (state === 'timed_out') error = `Stopped at its time limit.`;
     if (state === 'cancelled') error = null;
@@ -1137,7 +1191,7 @@ export class Orchestrator {
       const waiting = view.asks.length ? 'for the user'
         : live.waiting ? 'for its turn on the local model'
         : live.activeTools.size ? 'for a command still running'
-        : view.state === 'queued' ? (view.permissions.full && this.pools.inUse(`full:${view.rootId}`) ? 'behind another agent for the real files' : 'behind another agent')
+        : view.state === 'queued' ? (view.waitsFor === 'local' ? 'for its turn on the local model' : view.waitsFor === 'full' ? 'behind another agent for the real files' : 'behind another agent')
         : null;
       return { task_id: view.id, agent: view.agent, state: view.state, seconds_running: Math.max(0, Math.floor((now - (view.startedAt ?? now)) / 1000)), seconds_since_activity: Math.max(0, Math.floor((now - live.lastActivity) / 1000)), last_step: live.lastStep, tool_calls: live.toolCalls, waiting };
     });
@@ -1282,7 +1336,7 @@ function conversation(before: TaskView[], most: number, full: boolean, soFar: (t
   const parts: string[] = [];
   let left = most;
   for (const t of before.toReversed()) {
-    const said = t.contentKept ? `User: ${t.prompt}\n\n${told(t).map((text) => `User, while it worked: ${text}\n\n`).join('')}${AGENT_LABEL[t.agent]}: ${[t.result?.summary || `(${t.state.replace('_', ' ')}, no answer)`, t.state !== 'completed' && soFar(t)].filter(Boolean).join('\n')}` : '(An earlier message and its answer, which were not saved.)';
+    const said = t.contentKept ? `User: ${t.prompt}\n\n${told(t).map((text) => `${text}\n\n`).join('')}${AGENT_LABEL[t.agent]}: ${[t.result?.summary || `(${t.state.replace('_', ' ')}, no answer)`, t.state !== 'completed' && soFar(t)].filter(Boolean).join('\n')}` : '(An earlier message and its answer, which were not saved.)';
     if (said.length > left) { parts.push(parts.length ? '(Earlier messages left out.)' : `${said.slice(0, left)}\n(cut short)`); break; }
     parts.push(said);
     left -= said.length;
@@ -1295,8 +1349,10 @@ const forPhone = (config: Config): Config => ({ ...config, allow: { full: phoneB
 
 const maxTokens = (agent: AgentId, config: Config) => (agent === 'local' ? config.local.maxTokens : 32_000);
 
+/** Minutes for a limit, or the fallback when none was given. 0 means no limit. */
 function clampMinutes(value: unknown, fallback: number, most: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.min(value, most) : fallback;
+  if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? 0 : value > 0 ? Math.min(value, most) : fallback;
+  return fallback;
 }
 
 export function checkProject(dir: string): string {

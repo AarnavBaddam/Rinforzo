@@ -3,7 +3,7 @@ import { $, act, api, state, toast, ui } from './state.js';
 
 export const MODEL_STATE = { ready: 'Loaded', asleep: 'Asleep', loading: 'Loading…', off: 'Not loaded' };
 export const activeModel = () => state.local?.models.find((m) => m.active);
-/** Nobody can use it now: its server is not running, and Secondo has no command to start it. */
+/** Nobody can use it now: its server is not running, and Sýnolo has no command to start it. */
 const unreachable = (m) => m.state === 'off' && !m.start;
 /** Switch to a local model. When something else holds the memory, ask before stopping it. */
 export async function useModel(id, stopOthers = false) {
@@ -17,7 +17,7 @@ export async function useModel(id, stopOthers = false) {
     const wanted = state.local.models.find((m) => m.id === id);
     const close = () => $('.standing')?.remove();
     $('#toasts').append(h('div', { class: 'toast standing' },
-      h('p', {}, h('b', {}, `${by.name} is loaded`), ` and Secondo did not start it. It and ${wanted.name} may not fit in memory together.`),
+      h('p', {}, h('b', {}, `${by.name} is loaded`), ` and Sýnolo did not start it. It and ${wanted.name} may not fit in memory together.`),
       h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: act(() => useModel(id, true)) }, `Stop it and switch`), h('button', { class: 'btn small', onclick: close }, `Keep ${by.name}`))));
   }
 }

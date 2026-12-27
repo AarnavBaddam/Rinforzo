@@ -11,7 +11,7 @@ const DAY = 86_400_000;
 /** Longer than any range on the page. Claude Code itself deletes its logs after a month, unless told not to. */
 const KEEP_DAYS = 400;
 
-/** Only counts, times and model names. `own`: 1 for Secondo's work, 0 for what was read from the logs of other programs. */
+/** Only counts, times and model names. `own`: 1 for Sýnolo's work, 0 for what was read from the logs of other programs. */
 export function openUsage(path: string): { db: DatabaseSync; insert: StatementSync } {
   const db = new DatabaseSync(path);
   chmodSync(path, 0o600);

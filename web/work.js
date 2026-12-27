@@ -1,6 +1,8 @@
 import { AGENT, SOURCE, STATE, count, duration, fileDiffs, h, icon, markdown, since, spinner } from './dom.js';
 import { openChatGit } from './chat-git.js';
+import { askNow } from './composer.js';
 import { gitLink } from './git.js';
+import { canQueue } from './queue.js';
 import { describe, merged, speaks, stepKey, toolCalls } from './log.js';
 import { effortName, usedModel } from './names.js';
 import { $, act, api, asksOf, diffOf, go, isOver, keyed, ordered, part, rootOf, say, state, toast, ui } from './state.js';
@@ -199,8 +201,8 @@ function taskDetail(box, run, t) {
   const u = t.result?.usage ?? {};
   // A summary made on the way is measured too, but has no speed.
   const metric = run.events.findLast((e) => e.taskId === t.id && e.kind === 'metric' && (e.data.prefillTps || e.data.decodeTps));
-  if (!box.firstChild) box.append(...['row spread', 'task-title', 'facts', 'hint', 'trouble-is', 'prose', 'asked'].map((c) => h('div', { class: c })));
-  const [head, title, facts, place, trouble, said, asked] = box.children;
+  if (!box.firstChild) box.append(...['row spread', 'task-title', 'facts', 'hint', 'trouble-is', 'prose', 'asked', 'ask-lead'].map((c) => h('div', { class: c })));
+  const [head, title, facts, place, trouble, said, asked, ask] = box.children;
   part(head, [t.id, t.state, asksOf(t).length].join(), () => [h('h3', { class: `row agent-${t.agent}` }, h('i', { class: 'swatch' }), AGENT[t.agent].name, h('span', { class: 'soft' }, t.role === 'solo' ? '' : t.role)), statusMark(t)]);
   part(title, isRoot ? '' : t.title, () => (isRoot ? null : t.title));
   part(facts, [t.id, t.state, usedModel(t), t.context?.used, metric?.seq].join(), () => {
@@ -220,6 +222,7 @@ function taskDetail(box, run, t) {
   part(trouble, error || '', () => error && h('div', { class: 'notice bad' }, icon('warn'), error));
   part(said, isRoot ? '' : `${t.id}/${t.output_text.length}`, () => !isRoot && t.output_text && markdown(t.output_text));
   part(asked, !isRoot && t.contentKept && t.prompt ? t.id : '', () => !isRoot && t.contentKept && t.prompt && h('details', {}, h('summary', { class: 'soft' }, 'What it was asked'), h('div', { class: 'prompt' }, [t.prompt, t.contextPrompt].filter(Boolean).join('\n\n'))));
+  part(ask, [t.id, t.state, isRoot, isOver(rootOf(run)), canQueue()].join(), () => !isRoot && ['queued', 'running'].includes(t.state) && !isOver(rootOf(run)) && canQueue() && h('button', { class: 'btn small', type: 'button', title: `Ask the lead about ${AGENT[t.agent].name}`, 'aria-label': `Ask the lead about ${AGENT[t.agent].name}`, onclick: act(() => askNow(`What is ${AGENT[t.agent].name} doing on "${t.title}", and is it going well?`)) }, 'Ask the lead about this'));
 }
 
 // --- Changes ---
@@ -284,7 +287,7 @@ function numbered(body) {
     if (l.startsWith('\\')) return null;
     const kind = l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '';
     return h('span', { class: kind }, h('i', {}, kind === 'add' ? '' : a++), h('i', {}, kind === 'del' ? '' : b++), `${l[0] ?? ' '} ${l.slice(1)}\n`);
-  }), lines.length > MAX && h('span', { class: 'hunk' }, ` ${lines.length - MAX} more lines. Use "secondo diff" to see them all.\n`));
+  }), lines.length > MAX && h('span', { class: 'hunk' }, ` ${lines.length - MAX} more lines. Use "synolo diff" to see them all.\n`));
 }
 
 // --- Terminal ---

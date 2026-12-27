@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { clip } from './adapters/base.ts';
+import { oldDir } from './carry.ts';
 import { dataDir, type Config } from './config.ts';
 import type { Broadcast, Orchestrator } from './orchestrator.ts';
 import type { Store } from './store.ts';
@@ -25,20 +26,20 @@ export const modeOf = (t: TaskView): 'team' | 'solo' => (t.role === 'lead' ? 'te
 export const isWorking = (t: TaskView): boolean => !TERMINAL.includes(t.state);
 
 /**
- * Takes out what agents may have quoted and no phone needs: places in Secondo's own folder, the address an agent has for its
+ * Takes out what agents may have quoted and no phone needs: places in Sýnolo's own folder, the address an agent has for its
  * tools, the marker of real messages, and the user's saved keys. A file in an agent's copy keeps its name inside the project.
  */
 export function cleaner(secrets: string[]): (text: string) => string {
   const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
-  const kept = [dataDir(), real(dataDir()), join(homedir(), '.secondo')];
+  const kept = [dataDir(), real(dataDir()), join(homedir(), '.synolo'), oldDir()];
   const folders = [...new Set([...kept, ...kept.filter((f) => f.startsWith(`${homedir()}/`)).map((f) => `~${f.slice(homedir().length)}`)])].sort((a, b) => b.length - a.length).map(quote).join('|');
   const rest = '[^\\s"\'`<>()\\[\\]{},;]*';
   const copies = new RegExp(`(?:${folders})/worktrees/[^/\\s"'\`]+/`, 'gi');
   const own = new RegExp(`(?:${folders})(?![\\w.-])${rest}`, 'gi');
   const hidden = secrets.filter((s) => s.length >= 8);
   return (text) => {
-    let out = text.replace(copies, '').replace(own, '[Secondo’s own folder]').replace(/\/mcp\/[0-9a-f]{48}/g, '/mcp/[hidden]').replace(/Bearer [0-9a-f]{48}/g, 'Bearer [hidden]').replace(/\[\[secondo-message-[0-9a-f]+\]\]/g, '');
+    let out = text.replace(copies, '').replace(own, '[Sýnolo’s own folder]').replace(/\/mcp\/[0-9a-f]{48}/g, '/mcp/[hidden]').replace(/Bearer [0-9a-f]{48}/g, 'Bearer [hidden]').replace(/\[\[synolo-message-[0-9a-f]+\]\]/g, '');
     for (const secret of hidden) out = out.replaceAll(secret, '[hidden]');
     return out;
   };
@@ -76,6 +77,7 @@ function line(e: RunEvent, calls: Map<string, Call>): Line | null {
   switch (e.kind) {
     case 'message': return d.text ? ['message', d.text] : null;
     case 'told': return ['told', d.text || 'A message that was not saved.'];
+    case 'replied': return ['message', d.text || 'Answered a question.'];
     case 'plan': return ['step', d.summary ? `Plan: ${d.summary}` : 'Shared its plan'];
     case 'step_done': return ['step', `Finished step ${d.step}${d.text ? `: ${d.text}` : ''}`];
     case 'tool_start': case 'tool_end': {
@@ -85,7 +87,7 @@ function line(e: RunEvent, calls: Map<string, Call>): Line | null {
       const { name, detail } = call.start.data as Record<string, any>;
       const { ok = true, note, denied } = call.end?.data ?? {};
       // A question and its answer have lines of their own, and so does a no.
-      if (name === 'ask_user' || denied) return null;
+      if (name === 'ask_user' || name === 'answer_user' || denied) return null;
       const [did, tried] = TOOL[name] ?? [String(name), `use ${name}`];
       const what = detail ? ` ${String(detail).replaceAll(`${homedir()}/`, '~/')}` : '';
       if (!ok && name !== 'run_command') return ['tool', `Could not ${tried}${what}${note ? `: ${note}` : ''}`];
@@ -252,6 +254,7 @@ export class Projection {
       plan: plan && { summary: this.text(plan.summary), steps: plan.steps.map((text, i) => ({ text: this.text(text), done: plan.done?.includes(i) ?? false })) },
       workers: tasks.filter((t) => t.parentId).map((t) => ({
         id: t.id, agent: t.agent, model: this.modelName(t), title: this.text(t.title), role: this.text(t.role), state: t.state, startedAt: t.startedAt, endedAt: t.endedAt,
+        waitsFor: isWorking(t) ? t.waitsFor ?? null : null,
         lastStep: isWorking(t) ? clip(this.clean(lines.findLast(({ e }) => e.taskId === t.id)?.l[1] ?? ''), 200) || null : null, summary: this.text(t.output_text),
       })),
       feed: lines.slice(-MOST_FEED).map(({ e, l: [kind, text] }) => ({ id: String(e.seq), at: e.ts, agent: e.agent, worker: e.taskId === root.id ? null : e.taskId, kind, text: this.text(text) })),
@@ -264,4 +267,4 @@ export class Projection {
     return run;
   }
 }
-const WHY: Record<string, string> = { stopped: 'You stopped the last message.', failed: 'The last message failed.', restarted: 'Secondo was restarted.', limit: 'They go out once the plan’s limit has reset.' };
+const WHY: Record<string, string> = { stopped: 'You stopped the last message.', failed: 'The last message failed.', restarted: 'Sýnolo was restarted.', limit: 'They go out once the plan’s limit has reset.' };

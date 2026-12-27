@@ -17,9 +17,9 @@ let api: Client;
 
 before(async () => {
   model = await fakeModel();
-  mkdirSync(process.env.SECONDO_HOME!, { recursive: true });
-  process.env.SECONDO_SCREEN = join(fakes, 'screen.mjs');
-  writeFileSync(join(process.env.SECONDO_HOME!, 'config.json'), JSON.stringify({
+  mkdirSync(process.env.SYNOLO_HOME!, { recursive: true });
+  process.env.SYNOLO_SCREEN = join(fakes, 'screen.mjs');
+  writeFileSync(join(process.env.SYNOLO_HOME!, 'config.json'), JSON.stringify({
     claude: { bin: join(fakes, 'claude.mjs'), model: 'fake' }, codex: { bin: join(fakes, 'codex.mjs'), model: 'fake' },
     local: { active: 'tiny', models: [{ id: 'tiny', name: 'Tiny', url: model.url }] }, leadHelps: true,
   }));
@@ -110,9 +110,12 @@ test('a saved Anthropic key reaches Claude Code, and nobody else', async () => {
 });
 
 test('one agent failing or timing out does not hold up the rest', async () => {
+  // The limit is the user's setting now, not the lead's. The lead still asks for one; it is ignored.
+  await api.call('PATCH', '/api/config', { taskTimeoutMin: 0.01 });
   const { root, tasks } = await run({ prompt: lead([
     { agent: 'codex', task: 'CRASH' }, { agent: 'codex', task: 'HANG', timeout_minutes: 0.01 }, { agent: 'codex', task: 'TURNFAIL' }, { agent: 'local', task: 'hi' },
   ]) });
+  await api.call('PATCH', '/api/config', { taskTimeoutMin: 0 });
   assert.equal(root.state, 'completed');
   const by = (text: string) => tasks.find((t) => t.prompt === text)!;
   assert.equal(by('CRASH').state, 'failed');
@@ -158,7 +161,7 @@ test('writers get separate worktrees, clashes are reported, and only the user ap
   await assert.rejects(api.post(`/api/tasks/${by('claude').id}/apply`), /discarded/);
 });
 
-test('every agent makes its own tool calls through Secondo', async () => {
+test('every agent makes its own tool calls through Sýnolo', async () => {
   const work = calls(['read_file', { path: 'a.txt' }], ['edit_file', { path: 'a.txt', old_text: 'one', new_text: 'ONE' }], ['run_command', { command: 'cat a.txt' }], ['read_file', { path: '../../x' }]);
   for (const name of ['claude', 'codex', 'local'] as const) {
     const { root, events } = await run({ mode: 'solo', agent: name, write: true, projectDir: makeRepo(`tools-${name}`), prompt: work });
@@ -243,11 +246,11 @@ test('a plain question still has the web, and says how to get further', async ()
 
 test('projectless readers can use a protected, read-only home view', async () => {
   const home = join(scratch, 'reader-home');
-  mkdirSync(join(home, '.secondo'), { recursive: true });
+  mkdirSync(join(home, '.synolo'), { recursive: true });
   mkdirSync(join(home, 'LIBRARY'), { recursive: true });
   writeFileSync(join(home, 'note.txt'), 'HOME-READABLE');
   writeFileSync(join(home, '.env'), 'HOME-SECRET');
-  writeFileSync(join(home, '.secondo', 'config.json'), 'PRIVATE-SECOND0');
+  writeFileSync(join(home, '.synolo', 'config.json'), 'PRIVATE-SECOND0');
   writeFileSync(join(home, 'LIBRARY', 'data.txt'), 'PRIVATE-LIBRARY');
   const { symlinkSync } = await import('node:fs');
   symlinkSync(join(home, '.env'), join(home, 'leak.txt'));
@@ -257,14 +260,14 @@ test('projectless readers can use a protected, read-only home view', async () =>
     const { root } = await run({ mode: 'solo', agent: 'local', prompt: calls(
       ['read_file', { path: 'note.txt' }], ['list_files', {}], ['search', { pattern: 'HOME-SECRET' }],
       ['read_file', { path: '.env' }], ['read_file', { path: 'leak.txt' }],
-      ['read_file', { path: '.secondo/config.json' }], ['read_file', { path: 'LIBRARY/data.txt' }],
+      ['read_file', { path: '.synolo/config.json' }], ['read_file', { path: 'LIBRARY/data.txt' }],
       ['write_file', { path: 'note.txt', content: 'changed' }],
     ) });
     const results = JSON.parse(root.output_text);
     const all = JSON.stringify(results);
     assert.match(all, /HOME-READABLE/);
     assert.match(all, /note.txt/);
-    assert.doesNotMatch(String(results[1]), /\\.env|leak|LIBRARY|secondo/);
+    assert.doesNotMatch(String(results[1]), /\\.env|leak|LIBRARY|synolo/);
     assert.doesNotMatch(all, /HOME-SECRET|PRIVATE-SECOND0|PRIVATE-LIBRARY/);
     assert.match(all, /Nothing matches/);
     assert.match(all, /secret|private app data/i);
@@ -394,7 +397,7 @@ test('local model: retry, partial stream and native metrics', async () => {
   model.mode.value = 'native';
 });
 
-test('benchmark pairs Secondo with curl and sends both the same request', async () => {
+test('benchmark pairs Sýnolo with curl and sends both the same request', async () => {
   model.requests.length = 0;
   const started = await api.post<any>('/api/bench', { compare: true, runs: 5, size: 'short', maxTokens: 16 });
   await assert.rejects(api.post('/api/bench', {}), /already running/);
@@ -410,7 +413,7 @@ test('benchmark pairs Secondo with curl and sends both the same request', async 
   assert.equal(model.requests.length, 11, 'one warm-up, then ten measured');
   assert.equal(report.comparisons.find((c: any) => c.metric === 'decode').verdict, 'pass');
   const arms = (await api.get<Metric[]>('/api/metrics')).filter((m) => m.benchId === started.id).map((m) => m.arm);
-  assert.deepEqual(arms.slice(0, 4), ['secondo', 'direct', 'direct', 'secondo']);
+  assert.deepEqual(arms.slice(0, 4), ['synolo', 'direct', 'direct', 'synolo']);
 });
 
 test('a benchmark stops at once, even while curl is waiting for an answer', async (t) => {
@@ -460,7 +463,7 @@ test('a benchmark on Muse Inference gives both sides the same prompts, in two ro
   assert.equal(new Set(contents.slice(0, 4)).size, 4, 'the warm-up and the first round are all different');
   assert.deepEqual(contents.slice(4), contents.slice(1, 4), 'the second round repeats the first, with the other prompts in between');
   const arms = (await api.get<Metric[]>('/api/metrics')).filter((m) => m.benchId === started.id).map((m) => m.arm);
-  assert.deepEqual(arms, ['secondo', 'direct', 'secondo', 'direct', 'secondo', 'direct']);
+  assert.deepEqual(arms, ['synolo', 'direct', 'synolo', 'direct', 'synolo', 'direct']);
   assert.ok(model.requests.every((r) => r.reasoning_effort === 'low' && r.temperature === 0));
   assert.deepEqual(report.comparisons.map((c: any) => c.metric), ['total'], 'rates from neither side are the runtime\'s, so only total time is compared');
   assert.equal(report.sources.prefill, 'estimated');
@@ -477,10 +480,10 @@ test('other websites and rebound hosts are refused', async () => {
   });
   const host = `127.0.0.1:${server.port}`;
   assert.equal(await raw({ host: 'evil.example' }, 'GET', '/api/state'), 403);
-  assert.equal(await raw({ host, origin: 'https://evil.example', 'x-secondo': '1' }), 403);
-  assert.equal(await raw({ host }), 403, 'no x-secondo header');
-  assert.equal(await raw({ host, 'x-secondo': '1' }), 400, 'allowed through, then refused for having no task');
-  assert.equal(await raw({ host, 'x-secondo': '1', 'user-agent': 'Chrome SecondoAgentBrowser' }), 403, 'the browser agents drive');
+  assert.equal(await raw({ host, origin: 'https://evil.example', 'x-synolo': '1' }), 403);
+  assert.equal(await raw({ host }), 403, 'no x-synolo header');
+  assert.equal(await raw({ host, 'x-synolo': '1' }), 400, 'allowed through, then refused for having no task');
+  assert.equal(await raw({ host, 'x-synolo': '1', 'user-agent': 'Chrome SynoloAgentBrowser' }), 403, 'the browser agents drive');
   assert.equal(await raw({ host, authorization: `Bearer ${'a'.repeat(48)}` }, 'POST', '/mcp'), 404);
   assert.equal(await raw({ host }, 'POST', '/mcp'), 404);
   assert.equal(await raw({ host }, 'GET', '/../package.json'), 404);
@@ -490,7 +493,7 @@ test('no prompt, answer or change reaches the disk while saving content is off',
   await run({ mode: 'solo', agent: 'local', prompt: 'UNIQUE-PROMPT-WORDS' });
   const { root } = await run({ mode: 'solo', agent: 'codex', write: true, projectDir: makeRepo('private'), prompt: write('unique-file.txt') });
   assert.match(root.result!.artifacts[0]!.patch, /unique-file\.txt[^]*by an agent/);
-  const db = new DatabaseSync(join(process.env.SECONDO_HOME!, 'secondo.sqlite'), { readOnly: true });
+  const db = new DatabaseSync(join(process.env.SYNOLO_HOME!, 'synolo.sqlite'), { readOnly: true });
   const all = JSON.stringify([db.prepare('SELECT * FROM events').all(), db.prepare('SELECT * FROM tasks').all(), db.prepare('SELECT * FROM metrics').all()]);
   db.close();
   // Where a change is gets saved, so it can be read again after a restart. What it is does not.
@@ -518,7 +521,7 @@ test('the Git page works on projects from the list, and on no other folder', asy
   assert.equal((await api.get<any>(at(repo))).branch, 'main');
   assert.equal((await api.post<any>(at(repo, 'branch'), { name: 'from-the-page' })).branch, 'from-the-page');
   await assert.rejects(api.post(at(repo, 'reset'), {}), /nothing at that address/);
-  await assert.rejects(fetch(`http://127.0.0.1:${server.port}${at(repo, 'push')}`, { method: 'POST' }).then(async (r) => { if (!r.ok) throw new Error(await r.text()); }), /x-secondo header/);
+  await assert.rejects(fetch(`http://127.0.0.1:${server.port}${at(repo, 'push')}`, { method: 'POST' }).then(async (r) => { if (!r.ok) throw new Error(await r.text()); }), /x-synolo header/);
 });
 
 test('opening a folder that is no project puts it in gitFolders, and committing and pushing there works', async () => {
@@ -547,19 +550,19 @@ test('opening a folder that is no project puts it in gitFolders, and committing 
 
 test('the home folder and the private places are refused when opening in Git', async () => {
   const fakeHome = join(scratch, 'fake-home');
-  mkdirSync(join(fakeHome, '.secondo'), { recursive: true });
+  mkdirSync(join(fakeHome, '.synolo'), { recursive: true });
   mkdirSync(join(fakeHome, 'Library'), { recursive: true });
   const old = process.env.HOME;
   process.env.HOME = fakeHome;
   try {
     await assert.rejects(api.post('/api/git', { path: fakeHome }), /home folder/);
-    await assert.rejects(api.post('/api/git', { path: join(fakeHome, '.secondo') }), /private/);
+    await assert.rejects(api.post('/api/git', { path: join(fakeHome, '.synolo') }), /private/);
     await assert.rejects(api.post('/api/git', { path: join(fakeHome, 'Library') }), /private/);
   } finally { process.env.HOME = old; }
 });
 
-test('a worktree inside Secondo\'s data folder is refused when opening in Git', async () => {
-  const worktree = join(process.env.SECONDO_HOME!, 'worktrees', 'some-copy');
+test('a worktree inside Sýnolo\'s data folder is refused when opening in Git', async () => {
+  const worktree = join(process.env.SYNOLO_HOME!, 'worktrees', 'some-copy');
   mkdirSync(worktree, { recursive: true });
   await assert.rejects(api.post('/api/git', { path: worktree }), /data folder/);
 });

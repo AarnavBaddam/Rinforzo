@@ -61,22 +61,22 @@ export function macRow(what, changed) {
 export function macHint() {
   const { mac } = state;
   if (!mac || Object.keys(MAC).every((what) => mac[what])) return [];
-  if (mac.helper === false) return ['Using the screen needs the Secondo app. Open it, or build it with: npm run app.'];
-  if (mac.app !== 'Secondo') return [`macOS gives these to ${mac.app}. Turn them on for that app, then start it again.`];
+  if (mac.helper === false) return ['Using the screen needs the Sýnolo app. Open it, or build it with: npm run app.'];
+  if (mac.app !== 'Sýnolo') return [`macOS gives these to ${mac.app}. Turn them on for that app, then start it again.`];
   return [
-    mac.old?.length ? 'macOS takes this version for another app, so the switches of the earlier one do nothing here. ' : 'Is a switch already on in System Settings, but not here? Then it belongs to an earlier version of Secondo. ',
+    mac.old?.length ? 'macOS takes this version for another app, so the switches of the earlier one do nothing here. ' : 'Is a switch already on in System Settings, but not here? Then it belongs to an earlier version of Sýnolo. ',
     `Do this for Accessibility, for Screen & System Audio Recording and for Full Disk Access${mac.lasting ? '. It is needed once: later versions keep them' : ''}.`,
     h('ol', { class: 'once' }, [
       'Press Turn on… here. If System Settings stops at Privacy & Security, choose the page there.',
-      'If Secondo is in the list, select it and press − to remove it.',
-      'Press +, choose Secondo in Applications, and switch it on.',
-      'After all three, press Reopen Secondo.',
+      'If Sýnolo is in the list, select it and press − to remove it.',
+      'Press +, choose Sýnolo in Applications, and switch it on.',
+      'After all three, press Reopen Sýnolo.',
     ].map((step) => h('li', {}, step))),
     !mac.lasting && 'This copy has no lasting signature, so the next version will need the same again. ',
     inApp && h('button', { class: 'btn small', type: 'button', onclick: act(async () => {
       const answer = await tell('reopen');
-      if (!answer?.ok) throw new Error(answer?.error ?? 'Quit Secondo and open it again yourself.');
-    }) }, 'Reopen Secondo'),
+      if (!answer?.ok) throw new Error(answer?.error ?? 'Quit Sýnolo and open it again yourself.');
+    }) }, 'Reopen Sýnolo'),
   ].filter(Boolean);
 }
 
