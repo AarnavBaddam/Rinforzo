@@ -69,7 +69,7 @@ interface Own { auto?: boolean; question?: boolean }
 
 export interface DelegateRequest {
   agent: AgentId; title: string; task: string; role?: string; context?: string; success_criteria?: string;
-  files?: string[]; output?: OutputFormat; write?: boolean; app_control?: boolean; full_access?: boolean; screen?: boolean; timeout_minutes?: number; effort?: string | null;
+  files?: string[]; output?: OutputFormat; write?: boolean; app_control?: boolean; full_access?: boolean; screen?: boolean; effort?: string | null;
   /** One of the user's local models, for the local agent. */
   local_model?: string;
   /** Why a writing job goes to someone other than the member who should do most of the work. */
@@ -139,8 +139,10 @@ interface Live {
   reason: 'cancelled' | 'timed_out' | null;
   done: Promise<void>;
   artifacts: DiffArtifact[];
-  /** Working time left, in ms. */
-  left: number;
+  /** Working time left, in ms. Null when there is no limit. */
+  left: number | null;
+  /** Working time used so far, in ms. */
+  usedMs: number;
   answers: Map<string, (answer: Answer) => void>;
   /** Earlier tasks whose changes were already in its copy. */
   includes?: string[];
@@ -243,8 +245,9 @@ export class Orchestrator {
       for (const item of this.queueItems) this.queuePaused[item.threadId] = { reason: 'restarted' };
       this.persistQueue();
     } else this.store.clearQueue();
-    // Leads have their own pool: sharing one with their own delegates could deadlock.
-    this.pools = new Pools((pool) => (pool === 'lead' ? 4 : pool.startsWith('full:') ? 1 : pool === 'local' ? this.localJobs() : this.config().concurrency[pool as 'claude' | 'codex']));
+    // Leads have their own pool: sharing one with their own delegates could deadlock. Only the local
+    // model keeps a limit at all: a cloud model runs on somebody else's computer, so it never waits.
+    this.pools = new Pools((pool) => (pool === 'local-lead' ? 4 : pool.startsWith('full:') ? 1 : pool === 'local' ? this.localJobs() : Number.POSITIVE_INFINITY));
     for (const task of this.store.unfinished()) {
       const endedAt = Date.now();
       const error = 'Sýnolo stopped while this was running.';
@@ -468,7 +471,7 @@ export class Orchestrator {
     const blocks = told.map((m) => m.ask && m.from === 'user' ? questionBlock(m) : messageBlock(m)).join('');
     const reminderLine = reminder.length ? `\n\nReminder from Sýnolo: the user still waits for ${reminder.length === 1 ? 'your answer to' : 'answers to'} ${reminder.map((q) => `\u201c${q.text.slice(0, 300)}\u201d`).join(' ')}. Use answer_user now.` : '';
     let beforeMarker = news;
-    if (told.some((m) => m.ask)) beforeMarker = [news, facts({ usedMs: view.startedAt ? Date.now() - view.startedAt : 0, leftMs: Math.max(live.left, 0), plan: view.plan, waiting: this.children(view.id).filter((c) => c.state === 'queued').length, solo: !view.permissions.delegate, team: view.team, usual: this.store.usualJobTimes() })].filter(Boolean).join('\n\n');
+    if (told.some((m) => m.ask)) beforeMarker = [news, facts({ usedMs: live.usedMs, leftMs: live.left === null ? null : Math.max(live.left, 0), plan: view.plan, waiting: this.children(view.id).filter((c) => c.state === 'queued').length, solo: !view.permissions.delegate, team: view.team, usual: this.store.usualJobTimes() })].filter(Boolean).join('\n\n');
     const tail = `${beforeMarker ? `\n\n${clean(beforeMarker)}` : ''}${reminderLine}${blocks}`;
     if (told.length) {
       for (const m of told) m.out = true;
@@ -536,7 +539,7 @@ export class Orchestrator {
       const live = this.live.get(view.id)!;
       const { write, full } = view.permissions;
       return {
-        id: view.id, agent: view.agent, role: view.role, title: view.title, writes: write, usedMs: view.limits.timeoutMs - live.left, limitMs: view.limits.timeoutMs,
+        id: view.id, agent: view.agent, role: view.role, title: view.title, writes: write, usedMs: live.usedMs, limitMs: view.limits.timeoutMs,
         calls: live.toolCalls, quietMs: now - live.lastActivity, asking: view.asks.length > 0, waiting: live.waiting, saying: view.output_text, watch: live.watch,
         files: write ? await this.changedSoFar(view, full) : null,
       };
@@ -585,7 +588,7 @@ export class Orchestrator {
     try {
       this.startRun({
         continues: view.id, prompt: CONTINUE, agent: view.agent, mode: view.role === 'lead' ? 'team' : 'solo', team: view.team, projectDir: view.projectDir, files: view.files,
-        write: p.write, app: p.app, full: p.full, screen: p.screen, model: view.model, effort: view.effort, efforts: view.efforts, timeoutMin: view.limits.timeoutMs / 60_000, phone: view.phone,
+        write: p.write, app: p.app, full: p.full, screen: p.screen, model: view.model, effort: view.effort, efforts: view.efforts, timeoutMin: view.limits.timeoutMs === null ? 0 : view.limits.timeoutMs / 60_000, phone: view.phone,
       }, { auto: true });
       if (this.queuePaused[threadId]?.reason === 'limit') { delete this.queuePaused[threadId]; this.persistQueue(); }
     } catch (error) {
@@ -750,14 +753,15 @@ export class Orchestrator {
     const write = full || req.write === true;
     const app = write || req.app === true;
     if (app && !full && !projectDir) throw new ManifestError(`Choose a project folder before allowing ${write ? 'code changes' : 'app control'}.`);
-    const minutes = clampMinutes(req.timeoutMin, config.runTimeoutMin, 720);
+    const minutes = clampMinutes(req.timeoutMin, config.runTimeoutMin, 10080);
+    const timeoutMs = minutes === 0 ? null : minutes * 60_000;
     const id = newId();
     const history = conversation(before, agent === 'local' ? 10_000 : 40_000, full, (t) => this.soFar(t, agent === 'local' ? 2500 : 8000), (t) => this.toldIn(t));
     return this.start({
       id, rootId: id, parentId: null, threadId: before[0]?.threadId ?? id, agent, role: mode === 'team' ? 'lead' : 'solo', title: clip(prompt.split('\n')[0], 90), prompt,
       successCriteria: '', context: [mode === 'team' ? permissionNote({ write, app, full, screen }) : '', history, own.question ? 'This is only a question, answer it from this conversation and what you can read, start no work and change nothing.' : ''].filter(Boolean).join('\n\n'),
       files: checkFiles(projectDir, req.files), output: req.output ?? 'answer', model: req.model || null, effort: req.effort ?? null, efforts: req.efforts, projectDir,
-      limits: { timeoutMs: minutes * 60_000, maxTokens: maxTokens(agent, config) }, deadline: Date.now() + minutes * 60_000,
+      limits: { timeoutMs, maxTokens: maxTokens(agent, config) }, deadline: timeoutMs === null ? null : Date.now() + timeoutMs,
       permissions: { tools: true, write, app, delegate: mode === 'team', full, screen },
       team: this.teamFor(mode, agent, req.team ?? [...AGENTS], config.leadHelps), createdAt: Date.now(), ...(phone ? { phone } : {}), ...own,
     });
@@ -770,7 +774,7 @@ export class Orchestrator {
     if (!p.permissions.delegate) throw new ManifestError('This agent may not delegate.');
     if (!p.team.includes(req.agent)) throw new ManifestError(`${req.agent} is not on this team. Available: ${p.team.join(', ')}.`);
     if (!String(req.task ?? '').trim()) throw new ManifestError('The delegated task is empty.');
-    if (this.children(parentId).length >= MAX_CHILDREN) throw new ManifestError(`This run already has ${MAX_CHILDREN} delegated tasks, the most allowed.`);
+    if (this.children(parentId).filter((c) => !TERMINAL.includes(c.state)).length >= MAX_CHILDREN) throw new ManifestError(`This run already has ${MAX_CHILDREN} delegated tasks still open, the most allowed.`);
     // Full access inherits from the lead unless the lead says otherwise, so delegates
     // do not silently lose the write tools the user granted for the run.
     const full = req.full_access ?? p.permissions.full;
@@ -794,12 +798,14 @@ export class Orchestrator {
     const wanted = req.agent === 'local' && req.local_model ? String(req.local_model) : null;
     const chosen = wanted ? findModel(models, wanted) : null;
     if (wanted && !chosen) throw new ManifestError(`There is no local model called ${wanted}. You have: ${models.map((m) => m.name).join(', ')}.`);
-    const timeoutMs = Math.min(clampMinutes(req.timeout_minutes, config.taskTimeoutMin, 240) * 60_000, parent.left);
+    // The limit is the user's own setting, never the lead's. A child of a lead with a limit may not outlive it.
+    const ownMs = config.taskTimeoutMin === 0 ? null : config.taskTimeoutMin * 60_000;
+    const timeoutMs = parent.left === null ? ownMs : ownMs === null ? parent.left : Math.min(ownMs, parent.left);
     const view = this.start({
       id: newId(), rootId: p.rootId, parentId, threadId: p.threadId, agent: req.agent, role: clip(req.role || (write ? 'implementer' : app ? 'tester' : screen ? 'operator' : 'helper'), 40),
       title: clip(req.title || req.task, 90), prompt: req.task, successCriteria: req.success_criteria ?? '', context: req.context ?? '',
       files: checkFiles(p.projectDir, req.files), output: req.output ?? 'answer', model: chosen?.id ?? null, effort: req.effort ?? p.efforts?.[req.agent] ?? config[req.agent === 'claude' ? 'claude' : req.agent === 'codex' ? 'codex' : 'local'].effort, projectDir: p.projectDir,
-      limits: { timeoutMs, maxTokens: maxTokens(req.agent, config) }, deadline: Date.now() + timeoutMs,
+      limits: { timeoutMs, maxTokens: maxTokens(req.agent, config) }, deadline: timeoutMs === null ? null : Date.now() + timeoutMs,
       permissions: { tools: true, write, app, delegate: false, full, screen }, team: [], createdAt: Date.now(), ...(p.phone ? { phone: true } : {}),
     });
     this.emit(p, 'delegated', { childId: view.id, to: view.agent, role: view.role, title: view.title, write, app, full, screen, ...(why ? { why: clip(why, 200) } : {}) });
@@ -836,7 +842,7 @@ export class Orchestrator {
     if (!lead) return [];
     const { workload } = this.config();
     const jobs = this.children(leadId);
-    if (jobs.length >= MAX_CHILDREN) return [];
+    if (jobs.filter((j) => !TERMINAL.includes(j.state)).length >= MAX_CHILDREN) return [];
     return lead.team.filter((a) => workload[a] === 'more' && jobs.every((j) => j.agent !== a || TERMINAL.includes(j.state)) && !['failed', 'timed_out'].includes(jobs.findLast((j) => j.agent === a)?.state ?? ''));
   }
   /** How far a run got that did not finish, for whoever goes on with it. */
@@ -877,9 +883,9 @@ export class Orchestrator {
   private start(manifest: TaskManifest): TaskView {
     const view: TaskView = {
       ...manifest, contextPrompt: manifest.context, context: null, state: 'queued', startedAt: null, endedAt: null, firstTokenAt: null, output_text: '', plan: null,
-      workspace: null, asks: [], result: null, contentKept: true, using: null,
+      workspace: null, asks: [], result: null, contentKept: true, using: null, usedMs: 0, waitsFor: null,
     };
-    const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
+    const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, usedMs: 0, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
       marker: `[[synolo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 }, openQuestions: [], everAsked: false };
     this.live.set(view.id, live);
     this.emit(view, 'queued', { role: view.role });
@@ -894,7 +900,7 @@ export class Orchestrator {
     const { write, app, delegate, full, screen, tools: mayLook } = manifest.permissions;
     /** It works on the real files itself, so no copy is made. */
     const ledger = full && !delegate ? new Ledger(view.id, manifest.projectDir ?? homedir()) : null;
-    const pool = delegate ? 'lead' : view.agent;
+    const pool = delegate && view.agent === 'local' ? 'local-lead' : view.agent;
     let release: (() => void) | null = null;
     let releaseFiles: (() => void) | null = null;
     let made: Made | null = null;
@@ -912,14 +918,22 @@ export class Orchestrator {
     let last = Date.now();
     const clock = setInterval(() => {
       const now = Date.now();
-      if (view.state === 'running' && !live.waiting && !this.waitsForUser(view)) live.left -= Math.min(now - last, 2000);
+      if (view.state === 'running' && !live.waiting && !this.waitsForUser(view)) {
+        const step = Math.min(now - last, 2000);
+        live.usedMs += step;
+        view.usedMs = live.usedMs;
+        if (live.left !== null) live.left -= step;
+      }
       last = now;
-      if (live.left <= 0) { live.reason ??= 'timed_out'; stop.abort(); }
+      if (live.left !== null && live.left <= 0) { live.reason ??= 'timed_out'; stop.abort(); }
     }, 250);
     try {
+      view.waitsFor = pool === 'local' || pool === 'local-lead' ? 'local' : null;
+      this.changed(view);
       release = await this.pools.acquire(pool, stop.signal);
       // Two agents of one team on the same real files would overwrite each other.
-      if (ledger) releaseFiles = await this.pools.acquire(`full:${view.rootId}`, stop.signal);
+      if (ledger) { view.waitsFor = 'full'; this.changed(view); releaseFiles = await this.pools.acquire(`full:${view.rootId}`, stop.signal); }
+      view.waitsFor = null;
       view.state = 'running';
       view.startedAt = Date.now();
       this.emit(view, 'started', {});
@@ -1032,6 +1046,7 @@ export class Orchestrator {
     release?.();
 
     this.flushText();
+    view.waitsFor = null;
     const state: TaskState = live.reason ?? (error ? 'failed' : 'completed');
     if (state === 'timed_out') error = `Stopped at its time limit.`;
     if (state === 'cancelled') error = null;
@@ -1176,7 +1191,7 @@ export class Orchestrator {
       const waiting = view.asks.length ? 'for the user'
         : live.waiting ? 'for its turn on the local model'
         : live.activeTools.size ? 'for a command still running'
-        : view.state === 'queued' ? (view.permissions.full && this.pools.inUse(`full:${view.rootId}`) ? 'behind another agent for the real files' : 'behind another agent')
+        : view.state === 'queued' ? (view.waitsFor === 'local' ? 'for its turn on the local model' : view.waitsFor === 'full' ? 'behind another agent for the real files' : 'behind another agent')
         : null;
       return { task_id: view.id, agent: view.agent, state: view.state, seconds_running: Math.max(0, Math.floor((now - (view.startedAt ?? now)) / 1000)), seconds_since_activity: Math.max(0, Math.floor((now - live.lastActivity) / 1000)), last_step: live.lastStep, tool_calls: live.toolCalls, waiting };
     });
@@ -1334,8 +1349,10 @@ const forPhone = (config: Config): Config => ({ ...config, allow: { full: phoneB
 
 const maxTokens = (agent: AgentId, config: Config) => (agent === 'local' ? config.local.maxTokens : 32_000);
 
+/** Minutes for a limit, or the fallback when none was given. 0 means no limit. */
 function clampMinutes(value: unknown, fallback: number, most: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.min(value, most) : fallback;
+  if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? 0 : value > 0 ? Math.min(value, most) : fallback;
+  return fallback;
 }
 
 export function checkProject(dir: string): string {

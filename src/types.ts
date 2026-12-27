@@ -33,8 +33,10 @@ export interface TaskManifest {
   effort: string | null;
   efforts?: Partial<Record<AgentId, string | null>>;
   projectDir: string | null;
-  limits: { timeoutMs: number; maxTokens: number };
-  deadline: number;
+  /** Working-time limit in ms, or null for none. Null, not Infinity, so it survives saving as JSON. */
+  limits: { timeoutMs: number | null; maxTokens: number };
+  /** When the working-time limit ends, or null for none. */
+  deadline: number | null;
   /**
    * tools: may look at the project. write: change code, in its own git worktree. app: use the browser and simulators.
    * full: the user's real files, anywhere, and any command. screen: see the screen, and use the mouse and keyboard.
@@ -288,4 +290,8 @@ export interface TaskView extends Omit<TaskManifest, 'team' | 'context'> {
   result: TaskResult | null;
   /** False when the content was not kept because saving content is off. */
   contentKept: boolean;
+  /** Working time used so far, in ms. Waiting for the user does not count. */
+  usedMs: number;
+  /** What it waits for while queued: its turn on the local model, or another agent on the real files. Null when not waiting on one of those. */
+  waitsFor: 'local' | 'full' | null;
 }

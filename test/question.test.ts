@@ -229,7 +229,7 @@ test('Store usualJobTimes keeps timing when saveContent is off', () => {
     files: [], output: 'answer', model: null, effort: null, projectDir: null, limits: { timeoutMs: 600_000, maxTokens: 100 }, deadline: 0,
     permissions: { tools: true, write: writes, app: false, delegate: false, full: false, screen: false }, team: [], createdAt: 1,
     state: 'completed', startedAt: 0, endedAt: ms, firstTokenAt: null, output_text: '', plan: null, workspace: null, asks: [],
-    result: { status: 'completed', summary: 's', artifacts: [], usage: {}, limit: null, timing: { queuedMs: 0, firstTokenMs: null, totalMs: ms }, error: null }, contentKept: true, using: null,
+    result: { status: 'completed', summary: 's', artifacts: [], usage: {}, limit: null, timing: { queuedMs: 0, firstTokenMs: null, totalMs: ms }, error: null }, contentKept: true, using: null, usedMs: 0, waitsFor: null,
   });
   for (const ms of [10_000, 20_000, 30_000, 40_000]) store.saveTask(task(`t${ms}`, ms), false);
   store.saveTask(task('a1', 5_000, false), false);

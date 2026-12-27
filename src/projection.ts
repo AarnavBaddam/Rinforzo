@@ -254,6 +254,7 @@ export class Projection {
       plan: plan && { summary: this.text(plan.summary), steps: plan.steps.map((text, i) => ({ text: this.text(text), done: plan.done?.includes(i) ?? false })) },
       workers: tasks.filter((t) => t.parentId).map((t) => ({
         id: t.id, agent: t.agent, model: this.modelName(t), title: this.text(t.title), role: this.text(t.role), state: t.state, startedAt: t.startedAt, endedAt: t.endedAt,
+        waitsFor: isWorking(t) ? t.waitsFor ?? null : null,
         lastStep: isWorking(t) ? clip(this.clean(lines.findLast(({ e }) => e.taskId === t.id)?.l[1] ?? ''), 200) || null : null, summary: this.text(t.output_text),
       })),
       feed: lines.slice(-MOST_FEED).map(({ e, l: [kind, text] }) => ({ id: String(e.seq), at: e.ts, agent: e.agent, worker: e.taskId === root.id ? null : e.taskId, kind, text: this.text(text) })),

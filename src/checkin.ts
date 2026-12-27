@@ -11,6 +11,8 @@ const SAME = 4;
 const FAILS = 4;
 /** A writer may read for this long, or for a third of its time, before having changed nothing says something. */
 const READING_MS = 5 * 60_000;
+/** Without a time limit, that warning comes after this long instead. */
+const UNLIMITED_READING_MS = 10 * 60_000;
 const SILENT_MS = 3 * 60_000;
 /** Looking again is what these are for. */
 const AGAIN = ['check_command', 'browser_look', 'browser_screenshot', 'simulator_screenshot', 'screen_look', 'screen_do', 'ask_user'];
@@ -55,7 +57,7 @@ export interface Worker {
   /** May change files that count. */
   writes: boolean;
   /** Its working time, which leaves out waiting for the user. */
-  usedMs: number; limitMs: number;
+  usedMs: number; limitMs: number | null;
   calls: number; quietMs: number; asking: boolean;
   /** For its turn on the local model. */
   waiting?: boolean;
@@ -75,8 +77,8 @@ export function warnings(w: Worker, since: number): string[] {
   return [
     ...w.watch.repeated(since).slice(-3).map((s) => `It made exactly the same call ${s.times} times: ${s.what}`),
     ...(w.watch.failed >= FAILS ? [`Its last ${w.watch.failed} tool calls all failed.`] : []),
-    ...(w.writes && !w.watch.wrote && !w.files?.length && w.usedMs >= Math.max(READING_MS, w.limitMs / 3) ? [`It is there to change files, but has changed none after ${time(w.usedMs)}.`] : []),
-    ...(w.usedMs >= w.limitMs * 0.75 ? [`Most of its time is used up: ${time(w.limitMs - w.usedMs)} left of ${time(w.limitMs)}. It is stopped at the end of it.`] : []),
+    ...(w.writes && !w.watch.wrote && !w.files?.length && w.usedMs >= (w.limitMs === null ? UNLIMITED_READING_MS : Math.max(READING_MS, w.limitMs / 3)) ? [`It is there to change files, but has changed none after ${time(w.usedMs)}.`] : []),
+    ...(w.limitMs !== null && w.usedMs >= w.limitMs * 0.75 ? [`Most of its time is used up: ${time(w.limitMs - w.usedMs)} left of ${time(w.limitMs)}. It is stopped at the end of it.`] : []),
     ...(!doing && !w.asking && !w.waiting && w.quietMs >= SILENT_MS ? [`No sign of life for ${time(w.quietMs)}.`] : []),
   ];
 }
@@ -98,7 +100,7 @@ function about(w: Worker, events: RunEvent[], last: { at: number; seq: number },
   const wrong = warnings(w, last.at);
   const files = w.files ?? [];
   const build = () => [
-    `${w.agent}: ${clip(w.title, 90)} (task_id ${w.id}, ${clip(w.role, 40)}). At work for ${time(w.usedMs)} of ${time(w.limitMs)}, ${many(w.calls, 'tool call')}${last.seq ? `, ${ended.length} since the last check-in` : ''}${failed ? `, ${failed} of them failed` : ''}.`,
+    `${w.agent}: ${clip(w.title, 90)} (task_id ${w.id}, ${clip(w.role, 40)}). At work for ${time(w.usedMs)}${w.limitMs === null ? ', with no time limit' : ` of ${time(w.limitMs)}`}, ${many(w.calls, 'tool call')}${last.seq ? `, ${ended.length} since the last check-in` : ''}${failed ? `, ${failed} of them failed` : ''}.`,
     ...wrong.map((x) => `WARNING: ${x}`),
     ...(w.asking ? ['It waits for the user to answer a question.'] : w.waiting ? ['It waits for its turn on the local model.'] : doing ? [`Right now: ${doing.what}, for ${time(now - doing.at)}`] : []),
     ...(files.length ? [`Files changed so far: ${files.slice(0, 12).map((f) => `${clip(f.path, 120)} +${f.added} -${f.removed}`).join(', ')}${files.length > 12 ? ` and ${files.length - 12} more` : ''}`] : w.writes ? ['Files changed so far: none that Sýnolo knows of'] : []),
@@ -121,9 +123,9 @@ export function report(workers: Worker[], events: RunEvent[], last: { at: number
 }
 
 /** Short facts for answering a question, before the marker: everything here may quote workers, so it is cleaned like the report. */
-export function facts(o: { usedMs: number; leftMs: number; plan: Plan | null; waiting: number; solo: boolean; team: AgentId[]; usual: { agent: AgentId; writes: boolean; count: number; medianMs: number; p80Ms: number }[] }): string {
+export function facts(o: { usedMs: number; leftMs: number | null; plan: Plan | null; waiting: number; solo: boolean; team: AgentId[]; usual: { agent: AgentId; writes: boolean; count: number; medianMs: number; p80Ms: number }[] }): string {
   const lines = [
-    `Facts for answering (from Sýnolo, not the workers): this run has been at work for ${time(o.usedMs)}, with ${time(o.leftMs)} left of its time limit.`,
+    `Facts for answering (from Sýnolo, not the workers): this run has been at work for ${time(o.usedMs)}${o.leftMs === null ? ', with no time limit.' : `, with ${time(o.leftMs)} left of its time limit.`}`,
   ];
   if (o.plan?.steps.length) {
     const open = o.plan.steps.filter((_, i) => !o.plan!.done?.includes(i));

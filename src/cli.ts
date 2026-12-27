@@ -30,6 +30,7 @@ Work
       -d, --detach                Start it and return at once
       --full                      Give agents full access: any file, any command, without asking
       --screen                    Let agents see your screen and use the mouse and keyboard
+      --timeout <minutes>         Limit the run, in minutes. 0 is no limit.
   synolo ask <agent> "<task>"    One agent on its own (same options, plus -f <file> to share files)
   synolo chat [agent]            Talk to one AI, back and forth (or to the team). /help shows how to switch
   synolo runs                    Recent runs
@@ -80,7 +81,7 @@ const say = (text = ''): void => { process.stdout.write(`${text}\n`); };
 process.stdout.on('error', () => process.exit(0)); // piped into something like head, which closed early
 const secs = (ms: number | null | undefined) => (ms == null ? '-' : ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`);
 const STATE: Record<TaskView['state'], Style> = { queued: 'dim', running: 'cyan', completed: 'green', failed: 'red', cancelled: 'dim', timed_out: 'red' };
-const state = (t: TaskView) => paint(STATE[t.state], (t.asks.length ? 'needs you' : t.state.replace('_', ' ')).padEnd(10));
+const state = (t: TaskView) => paint(STATE[t.state], (t.asks.length ? 'needs you' : t.state.replace('_', ' ')).padEnd(10)) + (t.state === 'queued' && t.waitsFor ? dim(t.waitsFor === 'local' ? ' (waiting for its turn on the local model)' : ' (waiting for another agent on the real files)') : '');
 const SOURCE: Record<Measured['source'], string> = { runtime: 'from the model server', client: 'timed by Sýnolo', estimated: 'estimate' };
 const rate = (m: Measured | null, unit = 'tok/s') => (m ? `${m.source === 'estimated' ? '~' : ''}${m.value.toFixed(1)} ${unit} ${dim(`(${SOURCE[m.source]})`)}` : dim('unavailable'));
 
@@ -112,7 +113,7 @@ const need = (value: string | undefined, what: string): string => {
 const wholeNumber = (text: string | undefined, name: string, least = 1): number | undefined => {
   if (text === undefined) return undefined;
   const n = Number(text);
-  if (!Number.isInteger(n) || n < least) throw new Usage(`${name} must be a whole number.`);
+  if (!Number.isInteger(n) || n < least) throw new Usage(`${name} must be a whole number${name === '--timeout' ? ' (0 is no limit)' : ''}.`);
   return n;
 };
 async function textArg(value: string | undefined): Promise<string> {
@@ -638,7 +639,7 @@ async function launch(request: Record<string, unknown>): Promise<void> {
   if ((flags.full && !may.full) || (flags.screen && !may.screen)) return say('Not started.');
   const body = {
     ...request, projectDir: projectArg(), write: flags.write === true, app: flags.app === true, ...may, ...(flags.model ? { model: flags.model } : {}), ...(flags.effort ? { effort: flags.effort } : {}), ...(flags.file ? { files: flags.file } : {}), ...(flags.continue ? { continues: flags.continue } : {}),
-    ...(flags.timeout ? { timeoutMin: wholeNumber(flags.timeout, '--timeout') } : {}),
+    ...(flags.timeout ? { timeoutMin: wholeNumber(flags.timeout, '--timeout', 0) } : {}),
   };
   if (!flags.detach) { await follow(client, () => client.post<TaskView>('/api/runs', body)); return; }
   const task = await client.post<TaskView>('/api/runs', body);

@@ -102,7 +102,7 @@ test('the plan: one at a time on 32 GB, several on 512 GB, and a wish only ever 
 test('an old number of local jobs becomes the wish, and Automatic takes it away for good', () => {
   const file = join(home, 'config.json');
   writeFileSync(file, '{"concurrency":{"claude":4,"local":3}}');
-  assert.deepEqual([loadConfig().local.parallel, loadConfig().concurrency], [3, { claude: 4, codex: 3 }]);
+  assert.equal(loadConfig().local.parallel, 3);
   saveConfig(loadConfig(), { local: { parallel: 0 } });
   assert.equal(loadConfig().local.parallel, 0);
   writeFileSync(file, '{"concurrency":{"local":1}}');

@@ -30,7 +30,6 @@ const defs = (task: TaskView, every: number, locals: LocalRoom['models']): ToolD
     ...(task.permissions.app ? { app_control: { type: 'boolean', description: 'Let it use a browser and iPhone simulators, to check a running app or page.' } } : {}),
     ...(task.permissions.full ? { full_access: { type: 'boolean', description: 'Let it work on the real files anywhere on this Mac, and run any command. Pass full_access: false for reading and review, since agents with full access run one at a time.' } } : {}),
     ...(task.permissions.screen ? { screen: { type: 'boolean', description: 'Let it see the screen and use the mouse and keyboard.' } } : {}),
-    timeout_minutes: { type: 'number' },
   }, ['agent', 'title', 'task']),
   define('check_tasks', 'See at once what every worker is doing: its state, and a report of its last steps, remarks, changed files, failures and warnings.', { task_ids: { type: 'array', items: { type: 'string' }, description: 'Leave out for all of them.' } }),
   define('wait_for_tasks', `Wait for delegated tasks. Returns after ${every} ${every === 1 ? 'minute' : 'minutes'} at most, with a report of what each worker did, so that you look at them before you wait again. Sooner if they are done, if one goes quiet (it is not stopped), or if the user has a message for you.`, {

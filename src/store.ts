@@ -38,7 +38,7 @@ const readTask = (row: Record<string, unknown>): TaskView => {
   // Until 0.6 there was a second OpenAI agent, which is Codex now.
   if (view.agent === 'openai') view.agent = 'codex';
   if (view.team?.includes('openai')) view.team = [...new Set(view.team.map((a: string) => (a === 'openai' ? 'codex' : a)))];
-  return { workspace: null, asks: [], threadId: view.rootId, ...view, context: typeof view.context === 'string' ? null : (view.context ?? null) };
+  return { workspace: null, asks: [], usedMs: 0, waitsFor: null, threadId: view.rootId, ...view, context: typeof view.context === 'string' ? null : (view.context ?? null) };
 };
 
 export interface SavedQueueItem { id: string; threadId: string; prompt: string; request: Record<string, unknown>;

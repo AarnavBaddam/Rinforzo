@@ -60,7 +60,7 @@ test('config keeps known keys of the right type and rejects bad values', () => {
   assert.equal((merge(DEFAULTS, { nope: 1, port: 'x', __proto__: { polluted: 1 } }) as any).nope, undefined);
   assert.equal(merge(DEFAULTS, { port: 'x' }).port, DEFAULTS.port);
   assert.equal(saveConfig(DEFAULTS, { claude: { model: 'haiku' } }).claude.model, 'claude-haiku-5-5');
-  assert.deepEqual(JSON.parse(readFileSync(join(process.env.SYNOLO_HOME!, 'config.json'), 'utf8')), { claude: { model: 'claude-haiku-5-5' } }, 'only the change is saved');
+  assert.deepEqual(JSON.parse(readFileSync(join(process.env.SYNOLO_HOME!, 'config.json'), 'utf8')), { claude: { model: 'claude-haiku-5-5' }, timeLimitsReset: true }, 'only the change is saved, plus the marker that this version wrote it');
   assert.throws(() => saveConfig(DEFAULTS, { local: { models: [{ id: 'a', name: 'A', url: 'file:///etc' }] } }), /http/);
   assert.throws(() => saveConfig(DEFAULTS, { bench: { thresholdPct: 0 } }), /0.1 to 50/);
   assert.throws(() => saveConfig(DEFAULTS, { worktree: { branchPrefix: null } }), /cannot be empty/);
