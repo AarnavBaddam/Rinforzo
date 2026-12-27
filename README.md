@@ -228,7 +228,7 @@ Secondo is an independent project. It is not made, endorsed or sponsored by Anth
 
 ## Licence
 
-No licence has been chosen yet, so you may read this code but not reuse it. That is going to change before the first release.
+[MIT](LICENSE). You may use, change and share this code, also in products you sell, as long as you keep the licence text with it. It comes without any warranty.
 
 ## Working on it
 
