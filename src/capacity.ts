@@ -181,7 +181,7 @@ export function plan(specs: Specs, models: Sized[], wish = 0): Plan {
   const most = wish > 0 ? Math.min(Math.round(wish), possible) : possible;
   const mac = `This Mac has ${Math.round(totalBytes / GB)} GB.`;
   const why = most < possible ? `${mac} You chose ${most === 1 ? 'one local model' : `up to ${most} local models`} at a time, and there is room for ${possible}.`
-    : !known.length ? `${mac} Secondo cannot tell how large your local ${models.length === 1 ? 'model is, so it runs alone' : 'models are, so they run one at a time'}.`
+    : !known.length ? `${mac} Rinforzo cannot tell how large your local ${models.length === 1 ? 'model is, so it runs alone' : 'models are, so they run one at a time'}.`
       : most === 1 ? `${mac} One local model at a time leaves enough for your other apps.`
         : `${mac} Up to ${most} local models at once leave enough for your other apps${known.length > 1 ? ', fewer when they are large' : ''}.`;
   return {

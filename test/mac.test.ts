@@ -14,12 +14,12 @@ import { Ledger, readUndo, takeBack } from '../src/undo.ts';
 import { isPrivateHost, pageText } from '../src/web.ts';
 
 // Everything here stays inside the test's own temporary folder.
-process.env.SECONDO_SCREEN = join(fakes, 'screen.mjs');
+process.env.RINFORZO_SCREEN = join(fakes, 'screen.mjs');
 let site: Server;
 let own: Server;
 const portOf = (s: Server) => (s.address() as AddressInfo).port;
 before(async () => {
-  own = createServer((_, res) => res.end('REACHED THE SECONDO'));
+  own = createServer((_, res) => res.end('REACHED THE RINFORZO'));
   await new Promise<void>((r) => own.listen(0, '127.0.0.1', r));
   site = createServer((req, res) => {
     if (req.url === '/away') return res.writeHead(302, { location: `http://127.0.0.1:${portOf(own)}/` }).end();
@@ -36,7 +36,7 @@ let made = 0;
 function box(t: { after(f: () => Promise<void>): void }, more: Partial<ToolboxOptions> = {}, answer: Answer = { allowed: false, text: '' }) {
   const root = join(scratch, `mac${++made}`);
   mkdirSync(root);
-  const tmp = join(process.env.SECONDO_HOME!, 'tmp', `mac${made}`);
+  const tmp = join(process.env.RINFORZO_HOME!, 'tmp', `mac${made}`);
   const config: Config = { ...structuredClone(DEFAULTS), allow: { full: true, screen: true }, codex: { bin: join(fakes, 'codex.mjs'), model: null, effort: null, searchModel: 'light' } };
   const asked: Omit<Ask, 'id'>[] = [];
   const events: Record<string, unknown>[] = [];
@@ -124,7 +124,7 @@ test('the web: found pages open at once, others are asked about, and nothing on 
 
   const full = box(t);
   assert.equal(await full.use('web_fetch', { url: `${page}/moved` }), `A & B at ${page}/page\n\n## Hello\n\nSee the next one (${page}/next).`);
-  assert.match(await full.use('web_fetch', { url: `${page}/away` }), /FAILED That is Secondo itself/);
+  assert.match(await full.use('web_fetch', { url: `${page}/away` }), /FAILED That is Rinforzo itself/);
   assert.match(await full.use('web_fetch', { url: `${page}/none` }), /FAILED .*answered 404/);
   assert.match(await full.use('web_fetch', { url: `${page}/picture` }), /FAILED .*not a page of text/);
   assert.equal(pageText('<p>1 &lt; 2 &#x1F600;</p><ul><li>a<li>b</ul>', 'https://x.org/').text, '1 < 2 😀\n\n- a\n- b');
@@ -174,25 +174,25 @@ test('Full Disk Access: closed, not there and could not tell are three things', 
 });
 
 test('what macOS allows, and what it allowed an earlier version', async (t) => {
-  const helper = process.env.SECONDO_SCREEN;
+  const helper = process.env.RINFORZO_SCREEN;
   const place = join(scratch, 'guarded');
   const say = (accessibility: boolean, screen: boolean) => {
-    process.env.SECONDO_SCREEN = join(scratch, 'status.sh');
-    writeFileSync(process.env.SECONDO_SCREEN, `#!/bin/sh\necho '${JSON.stringify({ accessibility, screen })}'\n`, { mode: 0o755 });
+    process.env.RINFORZO_SCREEN = join(scratch, 'status.sh');
+    writeFileSync(process.env.RINFORZO_SCREEN, `#!/bin/sh\necho '${JSON.stringify({ accessibility, screen })}'\n`, { mode: 0o755 });
   };
-  t.after(() => { process.env.SECONDO_SCREEN = helper; delete process.env.SECONDO_SIGNED; });
+  t.after(() => { process.env.RINFORZO_SCREEN = helper; delete process.env.RINFORZO_SIGNED; });
   mkdirSync(place);
   const now = async () => { const { accessibility, screen, disk, old, stale, lasting } = await macStatus([place]); return [accessibility, screen, disk, old, stale, lasting]; };
   assert.deepEqual(await now(), [true, true, true, [], false, false], 'started from a terminal');
-  process.env.SECONDO_SIGNED = 'cdhash H"aa"';
+  process.env.RINFORZO_SIGNED = 'cdhash H"aa"';
   assert.deepEqual(await now(), [true, true, true, [], false, false]);
   say(false, false);
-  process.env.SECONDO_SIGNED = 'identifier "dev.secondo.app" and certificate leaf = H"bb"';
+  process.env.RINFORZO_SIGNED = 'identifier "dev.rinforzo.app" and certificate leaf = H"bb"';
   assert.deepEqual(await now(), [false, false, true, ['accessibility', 'screen'], true, true], 'on for another signature');
   say(true, false);
   assert.deepEqual(await now(), [true, false, true, ['screen'], true, true]);
   say(false, true);
   assert.deepEqual(await now(), [false, true, true, [], false, true], 'turned off by the user, for this same app');
-  process.env.SECONDO_SCREEN = '/usr/bin/false';
+  process.env.RINFORZO_SCREEN = '/usr/bin/false';
   assert.deepEqual(await now(), [null, null, true, [], false, true], 'the helper said nothing');
 });

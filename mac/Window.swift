@@ -16,7 +16,7 @@ private final class Big: NSWindow {
   weak var page: Page?
   override func sendEvent(_ event: NSEvent) { if page?.takes(event) != true { super.sendEvent(event) } }
 }
-/// Skydive's small one. A panel gets the keyboard without bringing Secondo to the front, so the app that the user wants
+/// Skydive's small one. A panel gets the keyboard without bringing Rinforzo to the front, so the app that the user wants
 /// worked stays there. It is also the only kind of window that may lie over another app's full screen.
 private final class Small: NSPanel {
   weak var page: Page?
@@ -24,7 +24,7 @@ private final class Small: NSPanel {
   override func sendEvent(_ event: NSEvent) { if page?.takes(event) != true { super.sendEvent(event) } }
 }
 
-/// Secondo's own page, and the window that it fills to the edges.
+/// Rinforzo's own page, and the window that it fills to the edges.
 @MainActor final class Page: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
   let web: WKWebView
   let window: NSWindow
@@ -43,7 +43,7 @@ private final class Small: NSPanel {
     self.small = small
     let settings = WKWebViewConfiguration()
     settings.websiteDataStore = .default()
-    if small { settings.userContentController.addUserScript(WKUserScript(source: "window.secondoSmall = true", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+    if small { settings.userContentController.addUserScript(WKUserScript(source: "window.rinforzoSmall = true", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
     web = WKWebView(frame: .zero, configuration: settings)
     let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     let big = small ? nil : Big(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 860), styleMask: style, backing: .buffered, defer: false)
@@ -52,8 +52,8 @@ private final class Small: NSPanel {
     super.init()
     big?.page = self
     panel?.page = self
-    settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "secondo")
-    window.title = small ? "Hands-on" : "Secondo"
+    settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "rinforzo")
+    window.title = small ? "Hands-on" : "Rinforzo"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
@@ -74,7 +74,7 @@ private final class Small: NSPanel {
       // Out of the way, until the user finds a better place.
       if let area = NSScreen.main?.visibleFrame { panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - panel.frame.width - 20, y: area.maxY - 20)) }
     } else { window.center() }
-    window.setFrameAutosaveName(small ? "Skydive" : "Secondo")
+    window.setFrameAutosaveName(small ? "Skydive" : "Rinforzo")
     // The page says when it wants to be dragged by. By then the click that began it is in the past.
     NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
       if let self, event.window === self.window { self.pressed = event }
@@ -88,11 +88,11 @@ private final class Small: NSPanel {
     web.load(URLRequest(url: URL(string: hash, relativeTo: url) ?? url))
   }
   func go(to hash: String) { run("location.hash = '\(hash)'") }
-  func command(_ name: String) { run("window.dispatchEvent(new CustomEvent('secondo', { detail: '\(name)' }))") }
+  func command(_ name: String) { run("window.dispatchEvent(new CustomEvent('rinforzo', { detail: '\(name)' }))") }
   /// What the microphone heard, for the page.
   func hear(_ news: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: news) else { return }
-    run("window.dispatchEvent(new CustomEvent('secondo-voice', { detail: \(String(decoding: data, as: UTF8.self)) }))")
+    run("window.dispatchEvent(new CustomEvent('rinforzo-voice', { detail: \(String(decoding: data, as: UTF8.self)) }))")
   }
   private func run(_ script: String) { web.evaluateJavaScript(script, completionHandler: nil) }
 
@@ -105,7 +105,7 @@ private final class Small: NSPanel {
       body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 0 40px; box-sizing: border-box; font: 13.5px/1.5 system-ui; color: light-dark(#55555e, #a7a7b0); background: light-dark(#f4f4f5, #08080a); cursor: default; text-align: center }
       h1 { margin: 0; font: 600 22px/1.3 system-ui; letter-spacing: -.02em; color: light-dark(#17171a, #f1f1f3) } pre { margin: 0; max-width: 620px; white-space: pre-wrap; text-align: left; font: 12px/1.6 ui-monospace }
       a { padding: 7px 14px; border-radius: 8px; background: #3366f0; color: #fff; text-decoration: none; font-weight: 500 }
-      </style><h1>\(safe(title))</h1>\(detail.isEmpty ? "" : "<pre>\(safe(detail))</pre>")\(button.map { "<a href=\"secondo-retry:\">\(safe($0))</a>" } ?? "")
+      </style><h1>\(safe(title))</h1>\(detail.isEmpty ? "" : "<pre>\(safe(detail))</pre>")\(button.map { "<a href=\"rinforzo-retry:\">\(safe($0))</a>" } ?? "")
       """, baseURL: nil)
   }
 
@@ -174,7 +174,7 @@ private final class Small: NSPanel {
 
   private func notify(_ body: [String: Any]) async {
     let content = UNMutableNotificationContent()
-    content.title = body["title"] as? String ?? "Secondo"
+    content.title = body["title"] as? String ?? "Rinforzo"
     content.body = String((body["body"] as? String ?? "").prefix(200))
     content.sound = .default
     let thread = body["thread"] as? String ?? ""
@@ -205,11 +205,11 @@ private final class Small: NSPanel {
     return ["paths": await panel.beginSheetModal(for: window) == .OK ? panel.urls.map(\.path) : []]
   }
 
-  // MARK: Staying on Secondo
+  // MARK: Staying on Rinforzo
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
     guard let url = action.request.url else { return .cancel }
-    if url.scheme == "secondo-retry" { retry?(); return .cancel }
+    if url.scheme == "rinforzo-retry" { retry?(); return .cancel }
     if url.scheme == "about" || (url.scheme == "http" && url.host == home?.host && url.port == home?.port) { return .allow }
     openOutside(url)
     return .cancel

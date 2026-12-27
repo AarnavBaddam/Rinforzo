@@ -20,7 +20,7 @@ function notYet() {
   const fact = (name, value) => value && h('div', { class: 'fact' }, h('span', {}, name), h('b', {}, value));
   const canRun = m.state !== 'off' || m.start;
   return h('section', { class: 'panel pad stack', 'aria-label': 'The model in use' },
-    h('div', {}, h('h2', {}, `${m.name} has not been timed yet`), h('p', { class: 'hint' }, canRun ? 'Every answer it gives is timed, and shown here. A benchmark gives steadier numbers.' : 'Its server is not running. Start it yourself, or give Secondo the command that does.')),
+    h('div', {}, h('h2', {}, `${m.name} has not been timed yet`), h('p', { class: 'hint' }, canRun ? 'Every answer it gives is timed, and shown here. A benchmark gives steadier numbers.' : 'Its server is not running. Start it yourself, or give Rinforzo the command that does.')),
     h('div', { class: 'two-facts' }, h('div', {}, fact('State', MODEL_STATE[m.state]), fact('Runs on', m.runtime), fact('Context window', local.contextSize && `${local.contextSize.toLocaleString()} tokens`)), h('div', {}, fact('This Mac', state.hardware), fact('Address', m.url.replace(/^https?:\/\//, '')), fact('Other models', others.length > 0 && others.map((x) => x.name).join(', ')))),
     h('div', { class: 'row' }, canRun && h('button', { class: 'btn', type: 'button', onclick: () => { Object.assign(state.drafts.get('new'), { mode: 'solo', agent: 'local' }); go('#/new'); } }, icon('chat'), 'Ask it something'),
       m.state === 'off' && m.start && h('button', { class: 'btn', type: 'button', onclick: act(() => useModel(m.id)) }, 'Load it now'), !canRun && h('button', { class: 'btn', type: 'button', onclick: () => go('#/settings/models') }, 'Local models')));
@@ -36,13 +36,13 @@ export function speedPage() {
   const running = state.bench?.state === 'running';
   const report = running ? state.bench : state.lastBench;
   const rows = state.metrics.slice(-25).reverse();
-  const ARM = { task: 'Task', bench: 'Benchmark', secondo: 'Compare, Secondo', direct: 'Compare, curl' };
+  const ARM = { task: 'Task', bench: 'Benchmark', rinforzo: 'Compare, Rinforzo', direct: 'Compare, curl' };
   return h('div', { class: 'page' },
     h('header', { class: 'page-head' }, h('h1', {}, 'Model speed'), h('div', { class: 'facts' }, state.local?.ok ? [h('span', {}, state.local.model), h('span', {}, state.local.runtime), h('span', {}, state.hardware), state.local.sleeping && h('span', {}, 'Asleep, loads on first use')] : h('span', {}, `${activeModel()?.name ?? 'The local model'} is not loaded.`))),
     latest('prefillTps') || latest('decodeTps')
       ? h('section', { class: 'panel figures', 'aria-label': 'Latest request' }, figure('Read', latest('prefillTps'), (v) => [v.toFixed(0), 'tok/s']), figure('Write', latest('decodeTps'), (v) => [v.toFixed(1), 'tok/s']), figure('First token', state.metrics.findLast((m) => m.ttftMs)?.ttftMs, time))
       : notYet(),
-    h('section', { class: 'panel pad stack' }, h('div', {}, h('h2', {}, 'Benchmark'), h('p', { class: 'hint' }, 'Repeats a fixed prompt with no cache. Comparing also sends the same request with plain curl, to show whether Secondo slows the model down.')),
+    h('section', { class: 'panel pad stack' }, h('div', {}, h('h2', {}, 'Benchmark'), h('p', { class: 'hint' }, 'Repeats a fixed prompt with no cache. Comparing also sends the same request with plain curl, to show whether Rinforzo slows the model down.')),
       h('div', { class: 'bench-form' },
         h('label', { class: 'field' }, h('span', {}, 'Prompt'), h('select', { disabled: running, onchange: (e) => { benchForm.size = e.target.value; } }, [['short', 'Short, about 120 tokens'], ['medium', 'Medium, about 1,000 tokens'], ['long', 'Long, about 4,000 tokens']].map(([v, l]) => h('option', { value: v, selected: benchForm.size === v }, l)))),
         h('label', { class: 'field' }, h('span', {}, 'Runs'), h('input', { type: 'number', min: 2, max: 50, value: (benchForm.runs ??= state.config.bench.runs), disabled: running, onchange: (e) => { benchForm.runs = Math.min(Math.max(Math.round(+e.target.value) || state.config.bench.runs, 2), 50); e.target.value = benchForm.runs; } })),

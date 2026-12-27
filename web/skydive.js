@@ -125,7 +125,7 @@ async function listenTo(on) {
   paintSkydive();
 }
 /** Words show as they are heard. They are sent only by the button, or at the end of a sentence once the user chose that. */
-window.addEventListener('secondo-voice', ({ detail }) => {
+window.addEventListener('rinforzo-voice', ({ detail }) => {
   if (!voice.on || !here()) return;
   const { text = '', final = false, error, stopped } = detail ?? {};
   if (stopped) { voice.on = false; paintSkydive(); return; }
@@ -201,7 +201,7 @@ export function paintSkydive() {
     d.agent === 'local' ? state.local && modelPicker(false) : pill('sky-model', null, modelLabel(d.agent, d), (menu) => [h('div', { class: 'menu-title' }, 'A quick model feels best here'), modelChoices(d.agent, sky.d, (id) => { choose({ models: { ...sky.d.models, [d.agent]: id } }); menu.close(); }, menu)], 'Which model drives'),
     effortsOf(d.agent, d).length > 0 && pill('sky-effort', icon('speed'), effortLabel(d.agent, d), ({ close }) => effortChoices(d.agent, sky.d, (key) => { choose({ efforts: { ...sky.d.efforts, [d.agent]: key } }); close(); }), 'How hard it thinks')]);
   paintProblem(t);
-  const note = voice.trouble || (voice.can === false ? (inApp ? 'This version of the app cannot listen yet, so there is no microphone.' : 'To talk instead of typing, open this in the Secondo app.') : voice.on ? (voice.free ? 'Listening. It sends when you stop talking.' : 'Listening. Press send when it is right.') : '');
+  const note = voice.trouble || (voice.can === false ? (inApp ? 'This version of the app cannot listen yet, so there is no microphone.' : 'To talk instead of typing, open this in the Rinforzo app.') : voice.on ? (voice.free ? 'Listening. It sends when you stop talking.' : 'Listening. Press send when it is right.') : '');
   if ($('.sky-note').textContent !== note) $('.sky-note').textContent = note;
   $('.sky-note').classList.toggle('bad', Boolean(voice.trouble));
 }

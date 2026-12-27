@@ -13,7 +13,7 @@ export async function handleRpc(tools: Tools, body: unknown, sent?: Promise<bool
   const params = asJson(m.params);
   switch (m.method) {
     case 'initialize':
-      return reply({ protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'secondo', version: '0.10.0' } });
+      return reply({ protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'rinforzo', version: '0.10.0' } });
     case 'ping': return reply({});
     case 'tools/list': return reply({ tools: tools.list() });
     case 'tools/call': {

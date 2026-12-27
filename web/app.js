@@ -135,7 +135,7 @@ function renderAll() {
   const page = (name, label, glyph, key, run = () => go(`#/${name}`)) => h('button', { 'aria-current': state.view.name === name ? 'page' : null, onclick: run }, icon(glyph), label, key && inApp && h('kbd', {}, key));
   app.replaceChildren(h('div', { class: `frame ${sideHidden ? 'wide' : ''}` },
     h('aside', { class: 'side' },
-      h('div', { class: 'mark drag' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Secondo'), h('button', { class: 'plain', title: 'Hide the sidebar (⌘B)', 'aria-label': 'Hide the sidebar', onclick: toggleSide }, icon('side'))),
+      h('div', { class: 'mark drag' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Rinforzo'), h('button', { class: 'plain', title: 'Hide the sidebar (⌘B)', 'aria-label': 'Hide the sidebar', onclick: toggleSide }, icon('side'))),
       h('nav', { class: 'nav' }, page('new', 'New task', 'plus', '⌘N', () => newTask()), page('find', 'Search', 'search', '⌘K', find), page('skydive', 'Hands-on', 'dive'), page('git', 'Git', 'branch'), page('usage', 'Usage', 'chart'), page('speed', 'Model speed', 'speed')),
       h('div', { class: 'projects-bar' }, h('h2', {}, 'Projects'), h('button', { class: 'btn small ghost', type: 'button', title: 'Put a folder on the list', onclick: act(newProject) }, icon('plus'), 'Add project')),
       h('div', { class: 'threads' }),
@@ -191,7 +191,7 @@ let deleting = null;
 function renderSide() {
   const box = $('.threads');
   // Seen even when this tab is in the background.
-  document.title = state.asks.length ? `(${state.asks.length}) Secondo` : 'Secondo';
+  document.title = state.asks.length ? `(${state.asks.length}) Rinforzo` : 'Rinforzo';
   void tell('badge', { count: state.asks.length });
   if (!box) return;
   const groups = [...projects()];
@@ -434,7 +434,7 @@ function listen() {
   // A page kept for the Back button would hold on to its line to the server, and browsers allow only a few.
   window.addEventListener('pagehide', () => source.close(), { once: true });
   let warned = false;
-  source.onerror = () => { if (connected && !warned) { warned = true; toast(`Lost the Secondo server. Trying to reconnect.${inApp ? '' : ' If it stays away, run: secondo ui'}`, true); setTimeout(() => { warned = false; }, 30_000); } };
+  source.onerror = () => { if (connected && !warned) { warned = true; toast(`Lost the Rinforzo server. Trying to reconnect.${inApp ? '' : ' If it stays away, run: rinforzo ui'}`, true); setTimeout(() => { warned = false; }, 30_000); } };
 }
 
 Object.assign(ui, { route, main: renderMain, meter: renderMeter, paint: paintThread, loadAgents, addRun, side: renderSide, pills: () => { paintPills(); paintSkydive(); }, start: paintStart, paintLeft,
@@ -445,7 +445,7 @@ Object.assign(ui, { route, main: renderMain, meter: renderMeter, paint: paintThr
 const COMMANDS = { new: () => newTask(), find, side: toggleSide, work: toggleWork, usage: () => go('#/usage'), settings: () => go('#/settings'), speed: () => go('#/speed'), git: () => go('#/git'), skydive: () => go('#/skydive') };
 // Nothing to go to before setup is done.
 const command = (name) => { if (state.config && state.view.name !== 'welcome') COMMANDS[name]?.(); };
-window.addEventListener('secondo', (e) => command(e.detail));
+window.addEventListener('rinforzo', (e) => command(e.detail));
 if (inApp) {
   document.documentElement.classList.add('in-app');
   window.addEventListener('focus', () => { if (document.activeElement === document.body) $('.composer textarea, .sky textarea')?.focus(); });

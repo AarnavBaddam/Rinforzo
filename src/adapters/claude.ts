@@ -59,7 +59,7 @@ export function claudeParser() {
         }
       } else if (e.type === 'assistant') {
         for (const part of asJson(e.message).content ?? []) {
-          if (part.type === 'tool_use' && !String(part.name).startsWith('mcp__secondo__')) {
+          if (part.type === 'tool_use' && !String(part.name).startsWith('mcp__rinforzo__')) {
             yield { type: 'tool_start', id: String(part.id), name: String(part.name), detail: detailOf(asJson(part.input)) };
           }
         }
@@ -125,7 +125,7 @@ export function claudeAdapter(config: () => Config): Adapter {
     const model = rawModel ? normalizeClaudeModel(rawModel) : null;
     const effort = m.effort ?? c.effort;
     const to = ctx.mcpUrl ? door(ctx.mcpUrl) : null;
-    const servers = to ? { secondo: { type: 'http', url: to.url, headers: { Authorization: `Bearer ${to.token}` } } } : {};
+    const servers = to ? { rinforzo: { type: 'http', url: to.url, headers: { Authorization: `Bearer ${to.token}` } } } : {};
     // The instructions hold the marker of real messages, so they are not for other programs to see either.
     mkdirSync(join(dataDir(), 'tmp'), { recursive: true, mode: 0o700 });
     const own = mkdtempSync(join(dataDir(), 'tmp', 'claude-'));
@@ -133,10 +133,10 @@ export function claudeAdapter(config: () => Config): Adapter {
     const args = [
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
       // Only the model is used. Claude Code's own tools, commands and settings are off, so that
-      // everything it does on this Mac goes through Secondo.
+      // everything it does on this Mac goes through Rinforzo.
       '--tools', '', '--disable-slash-commands', '--setting-sources', '', '--permission-mode', 'default',
       '--strict-mcp-config', '--mcp-config', hand('tools.json', JSON.stringify({ mcpServers: servers })),
-      ...(ctx.mcpUrl ? ['--allowedTools', 'mcp__secondo'] : []),
+      ...(ctx.mcpUrl ? ['--allowedTools', 'mcp__rinforzo'] : []),
       ...(ctx.instructions ? ['--system-prompt-file', hand('instructions.txt', ctx.instructions)] : []),
       ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : []),
     ];

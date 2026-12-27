@@ -63,8 +63,8 @@ const PAGE = {
     return [
       group('Look', null, item('Theme', 'System follows your Mac.', h('div', { class: 'segment', role: 'radiogroup', 'aria-label': 'Theme' }, [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([key, name]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(now === key), onclick: () => { theme(key); ui.main(); } }, name))))),
       group('Time limits', 'An agent that takes longer is stopped. What it did until then is kept.', item('Time per run', 'For one message and everything the agents do for it, in minutes.', number('runTimeoutMin', c.runTimeoutMin, 1, 720, 'Time per run')), item('Time per delegated task', 'For one piece of work the lead hands out, in minutes.', number('taskTimeoutMin', c.taskTimeoutMin, 1, 240, 'Time per delegated task'))),
-      group('Plan limits', null, item('Continue automatically after a limit', 'When a 5-hour or weekly limit stops a message, Secondo picks it up again once the limit resets. Secondo has to be open and the Mac awake.', toggle('autoContinue', c.autoContinue, 'Continue automatically after a limit'))),
-      group('Secondo', null, item(`Version ${state.version}`, 'Setup shows which AIs are ready and helps with the others.', h('button', { class: 'btn', onclick: () => go('#/welcome') }, 'Open setup')),
+      group('Plan limits', null, item('Continue automatically after a limit', 'When a 5-hour or weekly limit stops a message, Rinforzo picks it up again once the limit resets. Rinforzo has to be open and the Mac awake.', toggle('autoContinue', c.autoContinue, 'Continue automatically after a limit'))),
+      group('Rinforzo', null, item(`Version ${state.version}`, 'Setup shows which AIs are ready and helps with the others.', h('button', { class: 'btn', onclick: () => go('#/welcome') }, 'Open setup')),
         item('Something wrong or missing?', 'Tell the developer what is broken or annoying, or what you would like.', h('button', { class: 'btn', onclick: feedbackDialog }, 'Send feedback'))),
     ];
   },
@@ -82,7 +82,7 @@ const PAGE = {
     h('section', {}, h('h2', {}, 'This Mac'), atOncePanel()),
     group('How they run', null,
       item('Thinking', 'Lets the local model reason before it answers. Slower, sometimes better. Some models, such as Muse Glimmer, always reason a little.', toggle('local.thinking', c.local.thinking, 'Local model thinking')),
-      item('Free memory when unused', 'After this many minutes without work, a model Secondo started is unloaded. It loads again when needed. 0 keeps it loaded.', number('local.idleMin', c.local.idleMin, 0, 720, 'Free memory when unused'))),
+      item('Free memory when unused', 'After this many minutes without work, a model Rinforzo started is unloaded. It loads again when needed. 0 keeps it loaded.', number('local.idleMin', c.local.idleMin, 0, 720, 'Free memory when unused'))),
   ],
   rules: (c) => [
     h('section', {}, h('h2', {}, 'Your Mac'), h('p', { class: 'hint', style: { margin: '-6px 0 10px' } }, 'Allow it here once, then pick it for a conversation under the message box. Turning it off also takes it away from agents at work, from their next step on.'),
@@ -98,13 +98,13 @@ const PAGE = {
   ],
   phone: phonePage,
   privacy: (c) => [
-    group('Usage', null, item('Count tokens from Claude Code and Codex', 'Adds what you use outside Secondo to the Usage page. It keeps counts from their logs on this Mac, no text, and sends nothing anywhere. Turning it off deletes those counts.', toggle('countHistory', c.countHistory, 'Count tokens from Claude Code and Codex'))),
+    group('Usage', null, item('Count tokens from Claude Code and Codex', 'Adds what you use outside Rinforzo to the Usage page. It keeps counts from their logs on this Mac, no text, and sends nothing anywhere. Turning it off deletes those counts.', toggle('countHistory', c.countHistory, 'Count tokens from Claude Code and Codex'))),
     group('Privacy', null, item('Save prompts and answers', `Off: only timings and task states are kept, and text is gone after a restart. Records are deleted after ${c.retentionDays} days.`, toggle('saveContent', c.saveContent, 'Save prompts and answers'))),
-    group('Help improve Secondo', null,
+    group('Help improve Rinforzo', null,
       item('Share anonymous counts', 'Once a day: how many tasks ran, how they ended and which features were used. Never your prompts, files, names or models, and no id that could recognise you. Off unless you turn it on.', [h('button', { class: 'btn', onclick: act(sharedDialog) }, 'See what is sent'), toggle('share', c.share, 'Share anonymous counts')])),
     group('Measuring local models', null,
       item('Detail', 'Detailed also records the gap between tokens. Minimal keeps only the model server’s own numbers.', pick('telemetry', c.telemetry, [['minimal', 'Minimal'], ['standard', 'Standard'], ['detailed', 'Detailed']], 'Detail')),
-      item('Slowdown limit', 'The most Secondo may slow the model, in percent, before a comparison fails.', number('bench.thresholdPct', c.bench.thresholdPct, 0.1, 50, 'Slowdown limit'))),
+      item('Slowdown limit', 'The most Rinforzo may slow the model, in percent, before a comparison fails.', number('bench.thresholdPct', c.bench.thresholdPct, 0.1, 50, 'Slowdown limit'))),
   ],
 };
 export function settingsPage() {

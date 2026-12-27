@@ -51,7 +51,7 @@ export class Store {
   /** Told of every new measurement. */
   onMetric: (metric: Metric) => void = () => {};
 
-  constructor(path = join(dataDir(), 'secondo.sqlite')) {
+  constructor(path = join(dataDir(), 'rinforzo.sqlite')) {
     this.db = new DatabaseSync(path);
     if (path !== ':memory:') chmodSync(path, 0o600);
     this.db.exec(`

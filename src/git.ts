@@ -36,7 +36,7 @@ export async function repoState(dir: string): Promise<RepoState> {
  * throwaway index, so the agent's own staging area is left as it was.
  */
 export async function collectDiff(worktree: string, base: string): Promise<{ patch: string; files: DiffArtifact['files'] }> {
-  const scratch = await mkdtemp(join(tmpdir(), 'secondo-index-'));
+  const scratch = await mkdtemp(join(tmpdir(), 'rinforzo-index-'));
   const env = { GIT_INDEX_FILE: join(scratch, 'index') };
   try {
     await git(worktree, ['read-tree', base], { env });

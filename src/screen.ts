@@ -30,8 +30,8 @@ export type MacPermission = 'accessibility' | 'screen' | 'disk';
 
 /** The native helper: inside the app, or the one an installed or freshly built app has. */
 function helper(): string | null {
-  const inApp = 'Contents/Helpers/secondo-screen';
-  return [process.env.SECONDO_SCREEN, join(import.meta.dirname, '../../../Helpers/secondo-screen'), join(import.meta.dirname, '../dist/Secondo.app', inApp), `/Applications/Secondo.app/${inApp}`].find((p) => p && existsSync(p)) ?? null;
+  const inApp = 'Contents/Helpers/rinforzo-screen';
+  return [process.env.RINFORZO_SCREEN, join(import.meta.dirname, '../../../Helpers/rinforzo-screen'), join(import.meta.dirname, '../dist/Rinforzo.app', inApp), `/Applications/Rinforzo.app/${inApp}`].find((p) => p && existsSync(p)) ?? null;
 }
 
 /**
@@ -80,11 +80,11 @@ export async function macStatus(places?: string[]): Promise<MacStatus> {
   const known = (x: unknown) => (typeof x === 'boolean' ? x : null);
   const now = { accessibility: known(may.accessibility), screen: known(may.screen), disk: diskAccess(places) };
   // The app says how it is signed. Started from a terminal, it is the terminal that macOS asks about.
-  const signed = process.env.SECONDO_SIGNED ?? '';
+  const signed = process.env.RINFORZO_SIGNED ?? '';
   const old = signed ? remember(now, signed) : [];
   return {
     helper: bin !== null, ...now, old, stale: old.some((what) => what !== 'disk'), lasting: Boolean(signed) && !signed.startsWith('cdhash'),
-    app: process.env.SECONDO_APP ? 'Secondo' : 'the app you started Secondo from, such as Terminal',
+    app: process.env.RINFORZO_APP ? 'Rinforzo' : 'the app you started Rinforzo from, such as Terminal',
   };
 }
 
@@ -97,7 +97,7 @@ export async function requestPermission(what: MacPermission): Promise<void> {
 }
 
 export interface Seen { ok: boolean; text: string; label: string; picture: Buffer | null; note: string }
-/** `most`: characters of text in one look. `port`: Secondo's own, whose page no agent may use. */
+/** `most`: characters of text in one look. `port`: Rinforzo's own, whose page no agent may use. */
 interface User { id: string; name: string; color: string; most: number; port: number; stopped: () => void }
 
 /** The user's screen, mouse and keyboard. One agent has them at a time, until its task is over. */
@@ -118,7 +118,7 @@ export class Screen {
     if (this.user?.id === user.id && this.child) return;
     if (this.user) throw new ManifestError(`${this.user.name} is using the screen, and only one agent can at a time. Do something else first, and try again later.`);
     const bin = helper();
-    if (!bin) throw new ManifestError('Using the screen needs the Secondo app. The user can open it, and then try again.');
+    if (!bin) throw new ManifestError('Using the screen needs the Rinforzo app. The user can open it, and then try again.');
     this.user = user;
     const child = spawn(bin, [], { stdio: ['pipe', 'pipe', 'ignore'] });
     this.child = child;
@@ -130,7 +130,7 @@ export class Screen {
       this.waiting.get(m.id)?.(m);
       this.waiting.delete(m.id);
     });
-    const gone = () => { if (this.child === child) this.drop('The part of Secondo that uses the screen has stopped.'); };
+    const gone = () => { if (this.child === child) this.drop('The part of Rinforzo that uses the screen has stopped.'); };
     child.once('error', gone);
     child.once('exit', gone);
     const { ok, text } = await this.ask({ do: 'begin', name: user.name, color: user.color, most: user.most, port: user.port });

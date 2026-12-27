@@ -37,7 +37,7 @@ func record(_ name: String, _ kind: String, _ type: String, _ data: Data) -> Dat
 // In the order the Finder looks them up: by name, then by kind.
 let records = [
   record(".", "bwsp", "blob", plist(window)), record(".", "icvp", "blob", plist(view)), record(".", "pBBk", "blob", bookmark), record(".", "vSrn", "long", big32(1)),
-  record("Applications", "Iloc", "blob", place(460, 188)), record("Secondo.app", "Iloc", "blob", place(180, 188)),
+  record("Applications", "Iloc", "blob", place(460, 188)), record("Rinforzo.app", "Iloc", "blob", place(180, 188)),
 ]
 
 // The file is a small allocator holding a one-page tree. Block 0 lists the blocks, 1 describes the tree, 2 is its page.

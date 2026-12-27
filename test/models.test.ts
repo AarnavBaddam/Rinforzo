@@ -29,7 +29,7 @@ const outside = async (t: TestContext, m: LocalModel, extra = '') => {
   await until(() => up(m));
 };
 
-test('switching starts the new model and stops the one Secondo had loaded', async (t) => {
+test('switching starts the new model and stops the one Rinforzo had loaded', async (t) => {
   const { list: [a, b], models, state } = await setUp(t, [command, command]);
   await models.ready(a, new AbortController());
   assert.ok(await up(a));
