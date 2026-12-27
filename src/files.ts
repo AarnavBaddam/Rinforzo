@@ -2,6 +2,7 @@ import { closeSync, constants, existsSync, lstatSync, openSync, readSync, realpa
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, matchesGlob, relative, resolve, sep } from 'node:path';
+import { oldDir } from './carry.ts';
 import { dataDir } from './config.ts';
 import { git } from './git.ts';
 
@@ -21,14 +22,14 @@ const AGENTS_OWN = ['worktrees', 'tmp'];
 const folded = (path: string) => resolve(path).toLowerCase();
 const linked = (path: string) => { try { return realpathSync(path); } catch { return path; } };
 /**
- * Data no agent may read: what Sýnolo keeps, both in the usual place and where SYNOLO_HOME puts it, and the Library, which
- * holds other apps' data.
+ * Data no agent may read: what Sýnolo keeps, both in the usual place and where SYNOLO_HOME puts it, what is left
+ * from when it had another name, and the Library, which holds other apps' data.
  */
 export function privatePath(path: string, home = homedir()): boolean {
   const at = folded(path);
   const inside = (folder: string) => within(folder, at);
   if (inside(folded(join(home, 'Library')))) return true;
-  const kept = [join(home, '.synolo'), dataDir()].flatMap((folder) => [folder, linked(folder)]).map(folded);
+  const kept = [join(home, '.synolo'), oldDir(home), dataDir()].flatMap((folder) => [folder, linked(folder)]).map(folded);
   return kept.some((folder) => inside(folder) && !AGENTS_OWN.some((name) => inside(join(folder, name))));
 }
 
@@ -104,7 +105,7 @@ export function readHead(path: string, limit: number): { text: string; cut: bool
   }
 }
 
-const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.DS_Store', '.synolo']);
+const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.DS_Store', '.synolo', '.secondo']);
 const MOST = 20_000;
 
 /** The project's own files, as paths relative to `root`: what git tracks or would track, or a plain walk without git. */

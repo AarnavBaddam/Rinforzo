@@ -637,7 +637,7 @@ final class Screen {
     if name.wholeMatch(of: #/https?:\/\/\S+/#) != nil { task.arguments = [name] }
     else if path.hasPrefix("/") { task.arguments = [path] }
     else {
-      if name.lowercased() == "synolo" { throw Fail("Sýnolo is not for agents to use.") }
+      if name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) == "synolo" { throw Fail("Sýnolo is not for agents to use.") }
       task.arguments = ["-a", name]
     }
     task.standardError = FileHandle.nullDevice

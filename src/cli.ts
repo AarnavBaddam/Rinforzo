@@ -5,6 +5,7 @@ import { parseArgs, styleText } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import type { BenchReport } from './bench.ts';
 import type { UsageReport, UsageRow } from './usage.ts';
+import { bringOver } from './carry.ts';
 import { connect, findServer, Refusal, type Client } from './client.ts';
 import type { Config, LocalModel } from './config.ts';
 import { findModel, type LocalStatus, type ModelView } from './models.ts';
@@ -290,6 +291,7 @@ async function readSecret(prompt: string): Promise<string> {
 const commands: Record<string, (args: string[]) => Promise<void>> = {
   async serve() {
     if (await findServer()) throw new Error('The Sýnolo server is already running. Stop it with: synolo stop');
+    if (!process.env.SYNOLO_HOME && await bringOver()) say('Brought along what Secondo kept, the old name of this app.');
     const server = await startServer({ port: /* 0 takes any free one. */ wholeNumber(flags.port, '--port', 0) });
     say(`Sýnolo is running at http://127.0.0.1:${server.port}`);
     const stop = () => void server.close().then(() => process.exit(0));
@@ -362,7 +364,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     say(`${bold('You allow')} ${dim('(change with: synolo config allow.full true)')}\n  ${mark(config.allow.full)}  Full access\n  ${mark(config.allow.screen)}  Screen, mouse and keyboard\n`);
     say(`${bold('macOS allows')} ${dim(`(System Settings, Privacy & Security, for ${mac.app})`)}\n  ${mark(mac.accessibility)}  Accessibility: to use the mouse and keyboard\n  ${mark(mac.screen)}  Screen Recording: to see the screen\n  ${mark(mac.disk)}  Full Disk Access: optional, for Mail, Messages and other closed folders`);
     if ([mac.accessibility, mac.screen, mac.disk].includes(null)) say(dim('  ?    could not tell'));
-    if (mac.old.length) say(paint('yellow', '\nThose were on for an earlier version. Remove the old Sýnolo from each list with −, and add this one with +.'));
+    if (mac.old.length) say(paint('yellow', '\nThose were on for an earlier version. Remove the old entry from each list with −, and add Sýnolo with +.'));
     if (!mac.helper) say(paint('yellow', '\nUsing the screen needs the Sýnolo app. Build it with: npm run app'));
   },
   async queue() {

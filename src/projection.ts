@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { clip } from './adapters/base.ts';
+import { oldDir } from './carry.ts';
 import { dataDir, type Config } from './config.ts';
 import type { Broadcast, Orchestrator } from './orchestrator.ts';
 import type { Store } from './store.ts';
@@ -31,7 +32,7 @@ export const isWorking = (t: TaskView): boolean => !TERMINAL.includes(t.state);
 export function cleaner(secrets: string[]): (text: string) => string {
   const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
-  const kept = [dataDir(), real(dataDir()), join(homedir(), '.synolo')];
+  const kept = [dataDir(), real(dataDir()), join(homedir(), '.synolo'), oldDir()];
   const folders = [...new Set([...kept, ...kept.filter((f) => f.startsWith(`${homedir()}/`)).map((f) => `~${f.slice(homedir().length)}`)])].sort((a, b) => b.length - a.length).map(quote).join('|');
   const rest = '[^\\s"\'`<>()\\[\\]{},;]*';
   const copies = new RegExp(`(?:${folders})/worktrees/[^/\\s"'\`]+/`, 'gi');
