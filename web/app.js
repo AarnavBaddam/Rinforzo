@@ -136,7 +136,7 @@ function renderAll() {
   app.replaceChildren(h('div', { class: `frame ${sideHidden ? 'wide' : ''}` },
     h('aside', { class: 'side' },
       h('div', { class: 'mark drag' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Secondo'), h('button', { class: 'plain', title: 'Hide the sidebar (⌘B)', 'aria-label': 'Hide the sidebar', onclick: toggleSide }, icon('side'))),
-      h('nav', { class: 'nav' }, page('new', 'New task', 'plus', '⌘N', () => newTask()), page('find', 'Search', 'search', '⌘K', find), page('skydive', 'Skydive', 'dive'), page('git', 'Git', 'branch'), page('usage', 'Usage', 'chart'), page('speed', 'Model speed', 'speed')),
+      h('nav', { class: 'nav' }, page('new', 'New task', 'plus', '⌘N', () => newTask()), page('find', 'Search', 'search', '⌘K', find), page('skydive', 'Hands-on', 'dive'), page('git', 'Git', 'branch'), page('usage', 'Usage', 'chart'), page('speed', 'Model speed', 'speed')),
       h('div', { class: 'projects-bar' }, h('h2', {}, 'Projects'), h('button', { class: 'btn small ghost', type: 'button', title: 'Put a folder on the list', onclick: act(newProject) }, icon('plus'), 'Add project')),
       h('div', { class: 'threads' }),
       h('div', { class: 'side-top-foot' }),
@@ -163,7 +163,7 @@ function find() {
     { title: 'New task', note: inApp ? '⌘N' : '', glyph: 'plus', run: () => newTask() },
     { title: 'Add project', words: 'folder new open', glyph: 'folder', run: () => void act(newProject)() },
     { title: 'Send feedback', words: 'complaint bug idea problem help', glyph: 'chat', run: () => feedbackDialog() },
-    { title: 'Skydive', words: 'computer use screen voice talk mouse control', glyph: 'dive', run: () => go('#/skydive') },
+    { title: 'Hands-on', words: 'computer use screen voice talk mouse control', glyph: 'dive', run: () => go('#/skydive') },
     { title: 'Git: commit and push', words: 'commit push branch repository git', glyph: 'branch', run: () => { const btn = document.querySelector('[data-menu="chat-git"]'); if (state.thread && btn) openChatGit(btn); else go('#/git'); } },
     { title: 'Usage and plan limits', words: 'tokens cost price saved', glyph: 'chart', run: () => go('#/usage') },
     { title: 'Model speed', words: 'benchmark tokens per second', glyph: 'speed', run: () => go('#/speed') },
@@ -230,7 +230,7 @@ function renderMain() {
   if (!main) return;
   const { name } = state.view;
   if (name === 'thread') { main.replaceChildren(state.thread ? threadPage() : h('div', { class: 'boot' }, spinner())); if (state.thread) { paintThread(); toEnd(); } return; }
-  if (name === 'skydive') { main.replaceChildren(h('div', { class: 'top drag' }, sideButton(), h('h1', {}, 'Skydive'), h('div', { class: 'row sky-top' })), skydivePage()); return; }
+  if (name === 'skydive') { main.replaceChildren(h('div', { class: 'top drag' }, sideButton(), h('h1', {}, 'Hands-on'), h('div', { class: 'row sky-top' })), skydivePage()); return; }
   const at = $('.sheet')?.scrollTop ?? 0;
   main.replaceChildren(h('div', { class: 'top drag' }, sideButton()), PAGES[name] ? h('div', { class: 'sheet' }, PAGES[name]())
     : h('div', { class: 'start' }, h('div', { class: 'start-in' }, h('h1', {}), composer(), h('div', { class: 'ideas' }), h('div', { class: 'start-more' }))));

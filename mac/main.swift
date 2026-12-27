@@ -190,7 +190,7 @@ import UserNotifications
     alert.beginSheetModal(for: page.window)
   }
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
-    if item.action == #selector(toggleSmall) { item.title = small?.window.isVisible == true ? "Hide Skydive Window" : "Show Skydive Window" }
+    if item.action == #selector(toggleSmall) { item.title = small?.window.isVisible == true ? "Hide Hands-on Window" : "Show Hands-on Window" }
     return page != nil
   }
 
@@ -209,7 +209,7 @@ import UserNotifications
     }
     let bar = NSMenu()
     // The shortcut works in every app, so what stands in the menu is there to be read.
-    let skydive = [item("Show Skydive Window", #selector(toggleSmall), mine ? " " : "", [.control, .option])]
+    let skydive = [item("Show Hands-on Window", #selector(toggleSmall), mine ? " " : "", [.control, .option])]
       + (mine ? [] : [item("\(Shortcut.name) is taken by macOS or another app", nil)])
     let windows = menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize), "m"), item("Zoom", #selector(NSWindow.performZoom)), .separator(), item("Bring All to Front", #selector(NSApplication.arrangeInFront))])
     let parts = [

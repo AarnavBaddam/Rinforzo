@@ -19,7 +19,7 @@ extension Color {
     static let soft = themed(light:"#55555e",dark:"#a7a7b0")
     static let faint = themed(light:"#6b6b74",dark:"#85858f")
     static let accent = themed(light:"#3366f0",dark:"#3366f0")
-    static let claude = themed(light:"#d9622f",dark:"#e0743c")
+    static let claude = themed(light:"#b8860b",dark:"#e3b341")
     static let codex = themed(light:"#0d958a",dark:"#28b6a6")
     static let local = themed(light:"#7a3fb0",dark:"#9a66db")
     static let good = themed(light:"#0f7a55",dark:"#5ed3a4")
