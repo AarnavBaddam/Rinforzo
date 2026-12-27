@@ -3,7 +3,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { clip } from './adapters/base.ts';
-import { report, Watch, warnings, type Worker } from './checkin.ts';
+import { facts, report, Watch, warnings, type Worker } from './checkin.ts';
 import { dataDir, phoneBar, type Config } from './config.ts';
 import { checkedFile, holdsHome, ManifestError, within } from './files.ts';
 import { applyPatch, changedFiles, collectDiff, repoState } from './git.ts';
@@ -36,7 +36,7 @@ export type Broadcast =
   | { type: 'remote'; remote: RemoteStatus }
   | { type: 'queue'; queue: QueueState };
 
-export interface QueueState { items: { id: string; threadId: string; prompt: string; sending?: true }[]; paused: Record<string, SavedQueuePause> }
+export interface QueueState { items: { id: string; threadId: string; prompt: string; sending?: true; ask?: true }[]; paused: Record<string, SavedQueuePause> }
 export interface RunRequest {
   /** Any run of the conversation this one goes on with. */
   continues?: string | null;
@@ -59,11 +59,13 @@ export interface RunRequest {
   files?: string[];
   output?: OutputFormat;
   timeoutMin?: number;
+  /** A question the user asks while a run works, answered with answer_user. */
+  ask?: boolean;
   /** It comes from a phone. That only ever takes something away. */
   phone?: boolean;
 }
 /** What Secondo itself may add to a run. Never taken from a request. */
-interface Own { auto?: boolean }
+interface Own { auto?: boolean; question?: boolean }
 
 export interface DelegateRequest {
   agent: AgentId; title: string; task: string; role?: string; context?: string; success_criteria?: string;
@@ -125,6 +127,8 @@ interface Told {
   text: string;
   /** Files it comes with that the agent was not sent. */
   files: string[];
+  /** A question from the user, answered with answer_user. */
+  ask?: boolean;
   /** In a result that is being sent right now. */
   out: boolean;
 }
@@ -157,6 +161,10 @@ interface Live {
   watch: Watch;
   /** The last report a lead got of its workers, and the last event it covered. */
   checked: { at: number; seq: number };
+  /** Questions delivered and still open. */
+  openQuestions: { id: string; text: string }[];
+  /** Any question has been delivered in this run. */
+  everAsked: boolean;
 }
 
 /** Enough to keep one local model busy with small jobs through a long run. */
@@ -280,9 +288,9 @@ export class Orchestrator {
     this.broadcast({ type: 'queue', queue: this.queue() });
   }
   queue(): QueueState {
-    return { items: this.queueItems.map(({ id, threadId, prompt, sending }) => ({ id, threadId, prompt, ...(sending ? { sending: true as const } : {}) })), paused: structuredClone(this.queuePaused) };
+    return { items: this.queueItems.map(({ id, threadId, prompt, sending, request }) => ({ id, threadId, prompt, ...(sending ? { sending: true as const } : {}), ...(request.ask === true ? { ask: true as const } : {}) })), paused: structuredClone(this.queuePaused) };
   }
-  enqueue(req: RunRequest): { id: string; threadId: string; prompt: string } {
+  enqueue(req: RunRequest): { id: string; threadId: string; prompt: string; sending?: boolean } {
     if (!req.continues) throw new ManifestError('Choose the conversation this message continues.');
     const before = this.thread(req.continues);
     if (!before.length) throw new ManifestError('That conversation is gone.');
@@ -292,6 +300,10 @@ export class Orchestrator {
     this.queueItems.push(item);
     this.persistQueue();
     const last = before.at(-1)!;
+    if (req.ask === true) {
+      try { const { sending } = this.sendNow(item.id); return { id: item.id, threadId, prompt: item.prompt, sending }; }
+      catch (error) { this.queueItems = this.queueItems.filter((i) => i !== item); this.persistQueue(); throw error; }
+    }
     if (TERMINAL.includes(last.state) && !this.queuePaused[threadId]) this.startQueued(threadId, last.id);
     return { id: item.id, threadId, prompt: item.prompt };
   }
@@ -354,7 +366,7 @@ export class Orchestrator {
   private sendQueued(item: SavedQueueItem, continues: string): TaskView {
     this.advancedRuns.add(continues);
     try {
-      const view = this.startRun({ ...item.request, continues } as RunRequest);
+      const view = this.startRun({ ...item.request, continues } as RunRequest, item.request.ask === true ? { question: true } : {});
       this.queueItems = this.queueItems.filter((i) => i !== item);
       this.persistQueue();
       return view;
@@ -391,7 +403,7 @@ export class Orchestrator {
     const live = this.live.get(runId);
     if (!live || item.prompt.length > mostTold(live.view.agent)) return;
     const files = ((item.request.files as string[] | undefined) ?? []).filter((f) => !live.view.files.includes(f));
-    live.inbox.push({ id: item.id, from: 'user', text: item.prompt, files, out: false });
+    live.inbox.push({ id: item.id, from: 'user', text: item.prompt, files, out: false, ...(item.request.ask === true ? { ask: true } : {}) });
   }
   /** May a phone steer work with these permissions? Using the screen counts as full access: it reaches as far. */
   phoneMay(p: TaskView['permissions']): boolean { return !(p.full || p.screen) || phoneBar(this.config()) === null; }
@@ -401,8 +413,11 @@ export class Orchestrator {
     if (view.parentId || this.shuttingDown) return;
     if (view.result?.limit?.resume) this.resting.set(view.threadId, view.id);
     const mine = this.queueItems.filter((i) => i.threadId === view.threadId);
+    // A question the run did not live to see does not start a new run on its own; the others still do, as before.
+    if (view.state !== 'completed') for (const item of mine) if (item.sending && item.request.ask === true) delete item.sending;
     // What the user sent at once, but the run did not live to see. It goes out whatever became of the run.
-    const [now, ...later] = mine.filter((i) => i.sending).sort((a, b) => a.sending! - b.sending!);
+    // Work goes before questions: a run started by a question is told to change nothing, so it is no place to hand work to.
+    const [now, ...later] = mine.filter((i) => i.sending).sort((a, b) => Number(a.request.ask === true) - Number(b.request.ask === true) || a.sending! - b.sending!);
     if (mine.length === (now ? 1 + later.length : 0)) delete this.queuePaused[view.threadId];
     else if (view.state !== 'completed') this.queuePaused[view.threadId] = { reason: view.state === 'cancelled' ? 'stopped' : view.result?.limit?.resume && !now ? 'limit' : 'failed' };
     if (!now) {
@@ -442,12 +457,19 @@ export class Orchestrator {
   /** What Secondo puts after a tool result: a report for a lead whose workers need a look, then the messages that wait. */
   private async withNews(live: Live, name: string, result: ToolResult, sent?: Promise<boolean>): Promise<ToolResult> {
     const { view, marker } = live;
-    const news = await this.checkIn(live, result.ok && (name === 'check_tasks' || name === 'wait_for_tasks')).catch(() => '');
+    const asked = live.inbox.some((m) => !m.out && m.ask);
+    const news = await this.checkIn(live, result.ok && (name === 'check_tasks' || name === 'wait_for_tasks') || asked).catch(() => '');
     // From here on nothing waits, so a message is either in this result or still in the inbox.
     const told = live.closed || live.stop.signal.aborted || view.state !== 'running' ? [] : live.inbox.filter((m) => !m.out);
     const clean = (text: string) => text.replaceAll(marker, '[left out]');
-    const blocks = told.map((m) => `\n\n${marker}\nA message from ${m.from === 'lead' ? 'your lead' : 'the user'}, sent while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}`).join('');
-    const tail = `${news && `\n\n${clean(news)}`}${blocks}`;
+    const reminder = name !== 'answer_user' ? [...live.openQuestions] : [];
+    const questionBlock = (m: Told) => `\n\n${marker}\nA question from the user, asked while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}\nIf you have not answered this yet, answer it now with answer_user, then go on with your work. It does not change your task.`;
+    const messageBlock = (m: Told) => `\n\n${marker}\nA message from ${m.from === 'lead' ? 'your lead' : 'the user'}, sent while you work:\n${clean([m.text, m.files.length && `Files that go with it:\n${m.files.map((f) => `- ${f}`).join('\n')}`].filter(Boolean).join('\n\n'))}`;
+    const blocks = told.map((m) => m.ask && m.from === 'user' ? questionBlock(m) : messageBlock(m)).join('');
+    const reminderLine = reminder.length ? `\n\nReminder from Secondo: the user still waits for ${reminder.length === 1 ? 'your answer to' : 'answers to'} ${reminder.map((q) => `\u201c${q.text.slice(0, 300)}\u201d`).join(' ')}. Use answer_user now.` : '';
+    let beforeMarker = news;
+    if (told.some((m) => m.ask)) beforeMarker = [news, facts({ usedMs: view.startedAt ? Date.now() - view.startedAt : 0, leftMs: Math.max(live.left, 0), plan: view.plan, waiting: this.children(view.id).filter((c) => c.state === 'queued').length, solo: !view.permissions.delegate, team: view.team, usual: this.store.usualJobTimes() })].filter(Boolean).join('\n\n');
+    const tail = `${beforeMarker ? `\n\n${clean(beforeMarker)}` : ''}${reminderLine}${blocks}`;
     if (told.length) {
       for (const m of told) m.out = true;
       if (sent) {
@@ -463,7 +485,10 @@ export class Orchestrator {
     const mine = told.filter((m) => m.out && live.inbox.includes(m));
     if (!ok) { for (const m of mine) m.out = false; return; }
     live.inbox = live.inbox.filter((m) => !mine.includes(m));
-    for (const { id, from, text, files } of mine) this.emit(live.view, 'told', { id, from, text, ...(files.length ? { files } : {}) });
+    for (const m of mine) {
+      this.emit(live.view, 'told', { id: m.id, from: m.from, text: m.text, ...(m.files.length ? { files: m.files } : {}), ...(m.ask ? { ask: true } : {}) });
+      if (m.ask) { live.everAsked = true; if (!live.openQuestions.some((q) => q.id === m.id)) live.openQuestions.push({ id: m.id, text: m.text }); }
+    }
     const gone = new Set(mine.map((m) => m.id));
     if (!this.queueItems.some((i) => gone.has(i.id))) return;
     this.queueItems = this.queueItems.filter((i) => !gone.has(i.id));
@@ -730,7 +755,7 @@ export class Orchestrator {
     const history = conversation(before, agent === 'local' ? 10_000 : 40_000, full, (t) => this.soFar(t, agent === 'local' ? 2500 : 8000), (t) => this.toldIn(t));
     return this.start({
       id, rootId: id, parentId: null, threadId: before[0]?.threadId ?? id, agent, role: mode === 'team' ? 'lead' : 'solo', title: clip(prompt.split('\n')[0], 90), prompt,
-      successCriteria: '', context: [mode === 'team' ? permissionNote({ write, app, full, screen }) : '', history].filter(Boolean).join('\n\n'),
+      successCriteria: '', context: [mode === 'team' ? permissionNote({ write, app, full, screen }) : '', history, own.question ? 'This is only a question, answer it from this conversation and what you can read, start no work and change nothing.' : ''].filter(Boolean).join('\n\n'),
       files: checkFiles(projectDir, req.files), output: req.output ?? 'answer', model: req.model || null, effort: req.effort ?? null, efforts: req.efforts, projectDir,
       limits: { timeoutMs: minutes * 60_000, maxTokens: maxTokens(agent, config) }, deadline: Date.now() + minutes * 60_000,
       permissions: { tools: true, write, app, delegate: mode === 'team', full, screen },
@@ -832,8 +857,21 @@ export class Orchestrator {
 
   eventsOf(rootId: string): RunEvent[] { return this.events.get(rootId) ?? this.store.events(rootId); }
   /** What the user said to a run while it worked. */
-  private toldIn(t: TaskView): string[] { return this.eventsOf(t.rootId).filter((e) => e.taskId === t.id && e.kind === 'told' && e.data.from === 'user' && e.data.text).map((e) => String(e.data.text)); }
+  private toldIn(t: TaskView): string[] {
+    return this.eventsOf(t.rootId).filter((e) => e.taskId === t.id && ((e.kind === 'told' && e.data.from === 'user' && e.data.text) || (e.kind === 'replied' && e.data.text)))
+      .map((e) => e.kind === 'told' ? `User, while it worked: ${String(e.data.text)}` : `${AGENT_LABEL[t.agent]}, while it worked: ${String(e.data.text)}`);
+  }
 
+  /** Answer a question the user asked while this run works. Returns the ids it answered. */
+  answerUser(live: Live, answer: string): string[] {
+    const text = String(answer ?? '').trim();
+    if (!text) throw new ManifestError('The answer is empty. Write a few plain sentences, or say that you cannot tell.');
+    if (!live.everAsked) throw new ManifestError('The user has asked nothing in this run yet. Only answer a question marked as one from the user.');
+    const ids = live.openQuestions.map((q) => q.id);
+    live.openQuestions = [];
+    this.emit(live.view, 'replied', { ids, text: text.slice(0, 4000) });
+    return ids;
+  }
   toolsForToken(token: string): Tools | null { return this.tokens.get(token) ?? null; }
 
   private start(manifest: TaskManifest): TaskView {
@@ -842,7 +880,7 @@ export class Orchestrator {
       workspace: null, asks: [], result: null, contentKept: true, using: null,
     };
     const live: Live = { view, stop: new AbortController(), reason: null, done: Promise.resolve(), artifacts: [], left: manifest.limits.timeoutMs, answers: new Map(), waiting: false, lastActivity: Date.now(), lastStep: 'Queued', toolCalls: 0, activeTools: new Set(), quietNoted: false,
-      marker: `[[secondo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 } };
+      marker: `[[secondo-message-${randomBytes(12).toString('hex')}]]`, inbox: [], closed: false, sending: new Set(), watch: new Watch(), checked: { at: 0, seq: 0 }, openQuestions: [], everAsked: false };
     this.live.set(view.id, live);
     this.emit(view, 'queued', { role: view.role });
     this.changed(view);
@@ -915,6 +953,7 @@ export class Orchestrator {
             this.emit(view, kind, data);
           },
           team: delegate ? teamTools(this, view, this.config().checkEveryMin, this.localRoom().models) : null,
+          answerUser: view.parentId === null ? (answer) => this.answerUser(live, answer) : null,
         });
         const own = box;
         tools = {
@@ -1282,7 +1321,7 @@ function conversation(before: TaskView[], most: number, full: boolean, soFar: (t
   const parts: string[] = [];
   let left = most;
   for (const t of before.toReversed()) {
-    const said = t.contentKept ? `User: ${t.prompt}\n\n${told(t).map((text) => `User, while it worked: ${text}\n\n`).join('')}${AGENT_LABEL[t.agent]}: ${[t.result?.summary || `(${t.state.replace('_', ' ')}, no answer)`, t.state !== 'completed' && soFar(t)].filter(Boolean).join('\n')}` : '(An earlier message and its answer, which were not saved.)';
+    const said = t.contentKept ? `User: ${t.prompt}\n\n${told(t).map((text) => `${text}\n\n`).join('')}${AGENT_LABEL[t.agent]}: ${[t.result?.summary || `(${t.state.replace('_', ' ')}, no answer)`, t.state !== 'completed' && soFar(t)].filter(Boolean).join('\n')}` : '(An earlier message and its answer, which were not saved.)';
     if (said.length > left) { parts.push(parts.length ? '(Earlier messages left out.)' : `${said.slice(0, left)}\n(cut short)`); break; }
     parts.push(said);
     left -= said.length;

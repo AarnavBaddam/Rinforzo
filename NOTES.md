@@ -52,6 +52,9 @@ How to use Secondo is in README.md. This file is for whoever changes it next.
 - A message counts as delivered when the result has been sent (`sent` in `Tools.call`), not when it was made: an agent that was stopped or gave up on the call never saw it, and then it comes with the next result.
 - Send now keeps the message in the queue with `sending` until then. The run's `inbox` can deliver it only until `closeInbox`, and `endedForQueue` only after that, so it goes out once. If the run ended first it is the next message, also when the run failed or was stopped. Several go in the order they were pressed. After a restart they wait first in line, paused like the rest.
 - When the local model's older steps make way (see Compacting), the messages that came with them are kept word for word, marker and all, also by `fit`.
+- A question is a queued message with `ask: true`. It is delivered like Send now, with the facts (time used, open steps, usual job times) and the check-in report placed before the marker, because they quote what workers said, and nothing that quotes workers may stand after a marker. The agent answers with the `answer_user` tool, which makes a `replied` event with the ids of the questions it answers (possibly none, for a second answer).
+- The reminder that a question still waits has no marker, because everything after a marker is kept word for word when the local model's older steps make way, so reminders would pile up.
+- If the run completes before it sees the question, the question goes out as the next message. If the run failed or was stopped, the question stays in the list, paused, until the user sends it. Ordinary Send now messages go out before questions, since a run started by a question is told to change nothing.
 
 ## Git
 - `src/repo.ts` is the Git page, `src/git.ts` what Secondo does by itself. The page runs commit, push, switch and merge with the user's own hooks, since Git LFS needs them. Everything else runs without.

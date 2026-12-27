@@ -163,7 +163,7 @@ export interface Metric {
 export type EventKind =
   | 'queued' | 'started' | 'first_token' | 'plan' | 'step_done' | 'message' | 'tool_start' | 'tool_end'
   | 'delegated' | 'worktree' | 'ask' | 'answered' | 'screenshot' | 'artifact' | 'conflict' | 'applied' | 'discarded' | 'metric'
-  | 'told' | 'checked_in' | 'retry' | 'note' | 'error' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
+  | 'told' | 'replied' | 'checked_in' | 'retry' | 'note' | 'error' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
 
 export interface RunEvent {
   seq: number;

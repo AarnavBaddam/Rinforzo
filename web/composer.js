@@ -36,6 +36,7 @@ export function composer() {
     onscroll: () => paintOverflow(area),
     onpointerdown: () => { earlier = null; },
     onkeydown: (e) => {
+      if (e.key === 'Enter' && e.metaKey && !e.shiftKey && !e.isComposing && running() && canQueue()) { e.preventDefault(); void send(true); return; }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); return; }
       if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing) { if (leaf(e.key === 'ArrowUp' ? 1 : -1)) e.preventDefault(); return; }
       // Any other key means the user is at work in the text, where the arrows move the cursor.
@@ -46,7 +47,7 @@ export function composer() {
   const overflowNote = h('span', { class: 'overflow-note' });
   const overflowButton = h('button', { type: 'button', class: 'overflow-btn', 'aria-expanded': 'false', onclick: () => { expanded = !expanded; overflowButton.setAttribute('aria-expanded', String(expanded)); fit(); area.focus({ preventScroll: true }); } });
   const overflow = h('div', { class: 'overflow', hidden: true }, overflowNote, overflowButton);
-  const box = h('div', { class: 'composer' }, h('div', { class: 'trouble' }), h('section', { class: 'queue', 'aria-label': 'Messages that wait' }),
+  const box = h('div', { class: 'composer' }, h('div', { class: 'trouble' }), h('div', { class: 'quick', role: 'group', 'aria-label': 'Quick questions' }), h('section', { class: 'queue', 'aria-label': 'Messages that wait' }),
     h('div', { class: 'box' }, h('div', { class: 'pastes', role: 'list', 'aria-label': 'Attached' }), overflow, area, h('div', { class: 'bar' }, h('div', { class: 'segment who', role: 'radiogroup', 'aria-label': 'Who answers' }), h('div', { class: 'pills with' }), attachButton(), h('div', { class: 'send' }))),
     h('div', { class: 'pills under' }));
   box.addEventListener('mousedown', (e) => { if (['box', 'bar', 'pills with', 'pastes'].includes(e.target.className)) { e.preventDefault(); area.focus(); } });
@@ -54,7 +55,7 @@ export function composer() {
   let width = 0;
   new ResizeObserver(([entry]) => { const w = Math.round(entry.contentRect.width); if (w && w !== width) { width = w; if (area.value) fit(); } }).observe(area);
   // Once it is on the page. Not on the next frame: a window in the background draws none.
-  queueMicrotask(() => { paintPills(); paintPasted(); paintSend(); paintQueue(); if (d.prompt) fit(); if (document.activeElement === document.body) area.focus(); });
+  queueMicrotask(() => { paintPills(); paintPasted(); paintSend(); paintQueue(); paintQuick(); if (d.prompt) fit(); if (document.activeElement === document.body) area.focus(); });
   return box;
 }
 /** The box grows with what is in it, up to five lines, or more when expanded. */
@@ -186,7 +187,7 @@ function leaf(step) {
 
 // --- Around the message ---
 
-const hintText = () => { const d = state.draft; return running() && canQueue() ? 'Queue the next message' : d.mode === 'solo' ? `Message ${AGENT[d.agent].spoken}` : state.thread ? 'Reply, or ask for the next change' : 'Describe a task, or ask a question'; };
+const hintText = () => { const d = state.draft; const busy = running(); return busy && canQueue() ? `Queue a message, or ask ${busy.role === 'lead' ? 'the lead' : AGENT[busy.agent].spoken}` : d.mode === 'solo' ? `Message ${AGENT[d.agent].spoken}` : state.thread ? 'Reply, or ask for the next change' : 'Describe a task, or ask a question'; };
 /** Talking to one AI does not change who leads the team: picking Team brings back the team as it was. */
 function pick(d, change) {
   if (d.mode === 'team') d.lead = d.agent;
@@ -307,6 +308,26 @@ async function goOn({ agent, id }, out, failed) {
 
 // --- Sending ---
 
+const askedTo = () => { const busy = running(); return busy && canQueue() ? busy.role === 'lead' ? 'the lead' : AGENT[busy.agent].name : null; };
+const askList = (busy) => busy.role === 'lead' ? ['How long will this take?', 'What is each agent doing?', 'What is left to do?'] : ['How long will this take?', 'What are you doing now?', 'What is left to do?'];
+/** Questions on their way or arrived but not answered yet, by their words. */
+function pendingAsks() {
+  const pending = new Set((state.queue?.items ?? []).filter((i) => i.threadId === state.thread?.id && i.sending && i.ask).map((i) => i.prompt));
+  const replied = new Set(); const told = [];
+  const events = state.thread?.runs.at(-1)?.events ?? [];
+  for (const e of events) { if (e.kind === 'told' && e.data?.ask) told.push(e.data); if (e.kind === 'replied') for (const id of e.data?.ids ?? []) replied.add(id); }
+  for (const t of told) if (!replied.has(t.id)) pending.add(t.text);
+  return pending;
+}
+/** One-click questions above the queue, while a run works. */
+export function paintQuick() {
+  const box = $('.composer .quick');
+  if (!box) return;
+  const busy = running();
+  const pending = pendingAsks();
+  part(box, JSON.stringify([busy?.id, busy?.role, busy?.agent, canQueue(), [...pending]]), () => busy && canQueue() ? [h('span', { class: 'quick-label' }, busy.role === 'lead' ? 'Ask the lead' : `Ask ${AGENT[busy.agent].name}`), ...askList(busy).map((q) => h('button', { class: 'quick-q', type: 'button', disabled: pending.has(q), title: `Ask: ${q}`, 'aria-label': q, onclick: act(() => askNow(q)) }, q))] : []);
+}
+ui.paintQuick = paintQuick;
 export function paintSend() {
   const slot = $('.composer .send');
   if (!slot) return;
@@ -314,16 +335,22 @@ export function paintSend() {
   const queues = busy && canQueue();
   part(slot, `${busy?.id}/${queues}`, () => [
     busy && h('button', { class: 'round stop', type: 'button', title: 'Stop', 'aria-label': 'Stop', onclick: () => api('POST', `/api/tasks/${busy.id}/cancel`).catch((e) => toast(e.message, true)) }, icon('stop')),
+    queues && h('button', { class: 'ask-now', type: 'button', title: `Ask ${askedTo() ?? 'the lead'} now and get an answer while the work goes on (⌘Return)`, 'aria-label': 'Ask', onclick: () => void send(true) }, 'Ask'),
     (!busy || queues) && h('button', { class: 'round go', type: 'button', title: queues ? 'Send after this one (Return)' : 'Send (Return)', 'aria-label': queues ? 'Send after this one' : 'Send', onclick: () => void send() }, icon('send'))]);
   const button = slot.querySelector('.go');
   if (button) button.disabled = !hasContent(state.draft);
+  const askButton = slot.querySelector('.ask-now');
+  if (askButton) askButton.disabled = !hasContent(state.draft);
+  paintQuick();
   const area = $('.composer textarea');
   if (area.placeholder !== hintText()) area.placeholder = hintText();
   $('.ideas')?.classList.toggle('away', hasContent(state.draft));
 }
 
 let sending = false;
-async function send() {
+/** The draft as seen by the run at work: its agent, mode and team, with the rest of the draft. */
+const asRun = (d, busy) => ({ ...d, mode: busy.role === 'lead' ? 'team' : 'solo', agent: busy.agent, ...(busy.role === 'lead' ? { team: busy.team ?? d.team } : {}) });
+async function send(asAsk = false) {
   const d = state.draft;
   if (sending || !hasContent(d)) return;
   const busy = running();
@@ -337,8 +364,15 @@ async function send() {
     const was = d.prompt;
     const pasted = [...d.pasted];
     const sent = () => { const more = d.prompt === was ? '' : d.prompt.startsWith(was) ? d.prompt.slice(was.length).trimStart() : d.prompt; Object.assign(d, { prompt: more, pasted: d.pasted.filter((p) => !pasted.includes(p)).map((p) => ({ ...p, at: Math.max(p.at - was.length, 0) })), files: (d.files ?? []).filter((f) => !files.includes(f)) }); earlier = null; };
-    if (busy) { if (!(await mayScreen(d))) return; await enqueue({ ...request(d, text, files), continues: busy.id }, spans); sent(); emptied(d); } else await post(text, spans, files, sent);
+    if (busy) { if (!(await mayScreen(d))) return; await enqueue({ ...request(asAsk && canQueue() ? asRun(d, busy) : d, text, files), continues: busy.id, ...(asAsk && canQueue() ? { ask: true } : {}) }, spans); sent(); emptied(d); } else await post(text, spans, files, sent);
   } catch (error) { toast(error.message, true); } finally { sending = false; }
+}
+/** Send one question to the run at work, leaving the box alone. */
+export async function askNow(text) {
+  const busy = running();
+  if (!busy || !canQueue()) return;
+  if (pendingAsks().has(text)) { toast('You already asked that. The answer is on its way.'); return; }
+  try { await enqueue({ ...request(asRun(state.draft, busy), text, []), continues: busy.id, ask: true }, []); paintQueue(); paintQuick(); } catch (error) { toast(error.message, true); }
 }
 /** Turned off in System Settings, or by an update, since it was last used? */
 async function mayScreen(d) { if (!d.screen) return true; await loadMac(); return screenReady() || agree('screen'); }

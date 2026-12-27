@@ -1,17 +1,19 @@
 import { h, icon } from './dom.js';
 import { editText, pastedIn, rememberPasted } from './paste.js';
-import { $, act, api, isOver, part, rootOf, state } from './state.js';
+import { $, act, api, isOver, part, rootOf, state, ui } from './state.js';
 
 /**
  * Messages written while the agents still work. The server keeps them and sends them, one after the other, so they also go
  * out with no window open. Send now hands one to the agent at work instead: it stays here, marked, until it has arrived, and
  * the conversation then shows it at its place in the steps (a `told` event). What this page expects of the server:
  *
- *   GET /api/state  has  queue: { items: [{ id, threadId, prompt, sending? }], paused: { [threadId]: { reason, error? } } }
+ *   GET /api/state  has  queue: { items: [{ id, threadId, prompt, sending?, ask? }], paused: { [threadId]: { reason, error? } } }
  *     items are in the order they will be sent, but one with `sending` goes ahead of the others; reason is 'stopped', 'failed', 'restarted', 'blocked' or 'limit'. No `queue` there means that
  *     this server cannot queue, and the page then does without.
  *   { type: 'queue', queue }                  the same, over /api/events, after every change
- *   POST   /api/queue        a run request with `continues`; answers with the item
+ *   POST   /api/queue        a run request with `continues`; answers with the item. With `ask: true` it is a question for the
+ *     agent at work, which answers it at its next step. When it arrives there is a `told` event with `ask: true`, and when it
+ *     is answered a `replied` event with the question ids.
  *   PATCH  /api/queue/:id    { prompt }
  *   DELETE /api/queue/:id
  *   POST   /api/queue/:id/now                 to the agent at work, at its next step, or else as the next message at once
@@ -29,6 +31,7 @@ export function gotQueue(queue) {
   state.queue = queue && Array.isArray(queue.items) ? { items: queue.items, paused: queue.paused ?? {} } : null;
   for (const i of state.queue?.items ?? []) { const found = pastedIn(i); if (found.length) spans.set(i.prompt, found); }
   paintQueue();
+  ui.paintQuick?.();
 }
 /** Put a message in line. Fails without having taken anything away. */
 export async function enqueue(request, parts) {
@@ -53,7 +56,7 @@ export function paintQueue() {
   const last = state.thread?.runs.at(-1);
   const busy = Boolean(last && !isOver(rootOf(last)));
   const scrolled = box.querySelector('ol')?.scrollTop ?? 0;
-  const key = JSON.stringify([items.map((i) => [i.id, i.prompt, i.sending]), paused, paused && busy]);
+  const key = JSON.stringify([items.map((i) => [i.id, i.prompt, i.sending, i.ask]), paused, paused && busy]);
   if (box.dataset.key === key) return;
   // The words that took the place of a pressed button hold its focus, also when something else here changes.
   pressed ??= box.contains(document.activeElement) && document.activeElement.classList.contains('arrives') ? document.activeElement.dataset.does : null;
@@ -68,8 +71,10 @@ export function paintQueue() {
       const does = (what, glyph, name, run, off = false) => h('button', { class: 'plain', type: 'button', title: name, 'aria-label': `${name}: ${words.slice(0, 60)}`, 'data-does': `${what}/${item.id}`, disabled: off, onclick: (e) => { pressed = e.detail ? null : `${what}/${item.id}`; void act(run)(e); } }, icon(glyph));
       const move = (to) => () => api('POST', `/api/queue/${item.id}/move`, { to });
       return h('li', {}, h('span', { class: 'place' }, i + 1), h('span', { class: 'words', title: item.prompt.slice(0, 1200) }, words), item.sending ? h('div', {},
-        h('span', { class: 'arrives', tabindex: -1, 'data-does': `now/${item.id}`, title: 'The agent gets it with the result of what it is doing now. If it finishes first, this goes out as the next message.' }, 'Arrives at its next step'),
+        item.ask && h('span', { class: 'ask-label' }, 'Question'),
+        h('span', { class: 'arrives', tabindex: -1, 'data-does': `now/${item.id}`, title: 'The agent gets it with the result of what it is doing now. If it finishes first, this goes out as the next message.' }, item.ask ? 'Answered at its next step' : 'Arrives at its next step'),
         does('remove', 'cross', 'Take it back', () => api('DELETE', `/api/queue/${item.id}`))) : h('div', {},
+        item.ask && h('span', { class: 'ask-label' }, 'Question'),
         h('button', { class: 'btn small now', type: 'button', title: 'Reaches the agent at its next step, without stopping its work. If nothing is running, it is sent at once.', 'aria-label': `Send now: ${words.slice(0, 60)}`, 'data-does': `now/${item.id}`, onclick: (e) => { pressed = e.detail ? null : `now/${item.id}`; void act(() => api('POST', `/api/queue/${item.id}/now`))(e); } }, 'Send now'),
         does('up', 'up', 'Move up', move(i - 1), i === 0), does('down', 'down', 'Move down', move(i + 1), i === items.length - 1),
         does('edit', 'edit', 'Edit', () => edit(item)), does('remove', 'cross', 'Remove', () => api('DELETE', `/api/queue/${item.id}`))));

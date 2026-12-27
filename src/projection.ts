@@ -76,6 +76,7 @@ function line(e: RunEvent, calls: Map<string, Call>): Line | null {
   switch (e.kind) {
     case 'message': return d.text ? ['message', d.text] : null;
     case 'told': return ['told', d.text || 'A message that was not saved.'];
+    case 'replied': return ['message', d.text || 'Answered a question.'];
     case 'plan': return ['step', d.summary ? `Plan: ${d.summary}` : 'Shared its plan'];
     case 'step_done': return ['step', `Finished step ${d.step}${d.text ? `: ${d.text}` : ''}`];
     case 'tool_start': case 'tool_end': {
@@ -85,7 +86,7 @@ function line(e: RunEvent, calls: Map<string, Call>): Line | null {
       const { name, detail } = call.start.data as Record<string, any>;
       const { ok = true, note, denied } = call.end?.data ?? {};
       // A question and its answer have lines of their own, and so does a no.
-      if (name === 'ask_user' || denied) return null;
+      if (name === 'ask_user' || name === 'answer_user' || denied) return null;
       const [did, tried] = TOOL[name] ?? [String(name), `use ${name}`];
       const what = detail ? ` ${String(detail).replaceAll(`${homedir()}/`, '~/')}` : '';
       if (!ok && name !== 'run_command') return ['tool', `Could not ${tried}${what}${note ? `: ${note}` : ''}`];

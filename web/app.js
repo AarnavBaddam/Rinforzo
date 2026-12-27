@@ -7,7 +7,7 @@ import { openFind } from './find.js';
 import { gitLink, gitPage, loadGit } from './git.js';
 import { openChatGit } from './chat-git.js';
 import { opens } from './menu.js';
-import { describe, isTold, merged, speaks, stepKey, toolCalls } from './log.js';
+import { answeredIds, describe, isAnswer, isQuestion, isTold, merged, speaks, stepKey, toolCalls, waitingFor } from './log.js';
 import { gotLocal, modelPicker, stopEditing, useModel } from './models.js';
 import { clock, usedModel } from './names.js';
 import { edge } from './panels.js';
@@ -305,7 +305,7 @@ function paintLog(box, run, root, over) {
   const calls = toolCalls(run.events);
   // How a run ended shows in other ways.
   const steps = merged(run.events.filter((e) => (e.taskId !== run.id || !['completed', 'failed', 'timed_out', 'cancelled', 'artifact'].includes(e.kind)) && speaks(e, calls)));
-  const did = steps.filter((e) => !isTold(e));
+  const did = steps.filter((e) => !isTold(e) && !isAnswer(e));
   if (!box.firstChild) box.append(h('button', { class: 'log-head', type: 'button', onclick: () => { if (!opened.delete(run.id)) opened.add(run.id); paintThread(); } }, spinner(`agent-${root.agent}`), h('span', { class: 'clock' }), h('small'), icon('down')), h('ol', { class: 'steps' }));
   const [head, list] = box.children;
   const [spin, time, many, down] = head.children;
@@ -315,10 +315,11 @@ function paintLog(box, run, root, over) {
   say(many, did.length ? `${did.length} ${did.length === 1 ? 'step' : 'steps'}` : '');
   down.style.display = did.length > (over ? 0 : RECENT) ? '' : 'none';
   const recent = new Set(over ? [] : did.slice(-RECENT));
-  const shown = open ? steps : steps.filter((e) => isTold(e) || recent.has(e));
+  const shown = open ? steps : steps.filter((e) => isTold(e) || isAnswer(e) || recent.has(e));
   list.hidden = !shown.length;
-  keyed(list, shown, (e) => stepKey(e, calls), (e) => {
-    if (isTold(e)) return h('li', { class: 'you-said' }, e.data.text ? sentMessage({ id: e.data.id, prompt: e.data.text }) : h('div', { class: 'bubble' }, h('span', { class: 'soft' }, 'This message was not saved.')), e.data.files?.length > 0 && sentFiles(e.data.files));
+  keyed(list, shown, (e) => stepKey(e, calls, waitingFor(e, run.events, over)), (e) => {
+    if (isTold(e)) return h('li', { class: 'you-said' }, isQuestion(e) && h('div', { class: 'qa-label' }, 'Question'), e.data.text ? sentMessage({ id: e.data.id, prompt: e.data.text }) : h('div', { class: 'bubble' }, h('span', { class: 'soft' }, 'This message was not saved.')), e.data.files?.length > 0 && sentFiles(e.data.files), waitingFor(e, run.events, over) && h('p', { class: 'qa-waiting' }, spinner(), 'Waiting for an answer'), isQuestion(e) && over && !answeredIds(run.events).has(e.data.id) && h('p', { class: 'qa-waiting' }, 'The run ended before it answered this.'));
+    if (isAnswer(e)) return h('li', { class: `replied agent-${e.agent}` }, h('div', { class: 'qa-head' }, h('i', { class: 'swatch', title: AGENT[e.agent].name }), h('b', {}, AGENT[e.agent].name), h('span', { class: 'qa-label' }, 'Answer')), e.data.text ? h('div', { class: 'prose' }, markdown(e.data.text)) : h('div', { class: 'bubble' }, h('span', { class: 'soft' }, 'This answer was not saved.')));
     const [text, glyph, tone = ''] = describe(e, calls);
     return h('li', { class: `agent-${e.agent} ${tone}` }, h('span', { class: 'glyph', title: AGENT[e.agent].name }, icon(glyph)), h('div', {}, text));
   });
@@ -349,6 +350,7 @@ const openRun = (id) => state.thread?.runs.find((r) => r.id === id);
 function receive(m) {
   if (m.type === 'event') {
     const run = openRun(m.event.rootId);
+    if (m.event.kind === 'replied' && document.hidden && (!run || !run.events.some((e) => e.seq === m.event.seq))) void tell('notify', { title: `${AGENT[m.event.agent].name} answered you`, body: m.event.data.text ? m.event.data.text.slice(0, 80) : 'This answer was not saved.', thread: m.event.rootId });
     if (run && !run.events.some((e) => e.seq === m.event.seq)) { run.events.push(m.event); schedule(); }
   } else if (m.type === 'task') {
     const { task } = m;
