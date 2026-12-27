@@ -159,7 +159,7 @@ test('a code works once, for ten minutes, until there is a newer one, and not af
   assert.equal(first.status, 200);
   assert.match(first.body.token, /^[0-9a-f]{64}$/);
   assert.equal(first.body.device.name, 'Anna’s iPhone');
-  assert.deepEqual(first.body.mac, { name: (await place()).name, version: '0.11.0' });
+  assert.deepEqual(first.body.mac, { name: (await place()).name, version: '0.12.0' });
   assert.equal((await use(code)).status, 403, 'used');
   const file = join(home, 'remote/devices.json');
   const saved = readFileSync(file, 'utf8');
@@ -237,7 +237,7 @@ test('a run is started and followed from the phone', async () => {
   assert.match(events.text, /^: /);
   const state = (await ask('GET', '/remote/state', { token })).body;
   assert.deepEqual(state.projects, [{ path: project, name: 'phone-project' }]);
-  assert.deepEqual([state.version, state.allow, state.defaults], ['0.11.0', { full: false, app: true }, { mode: 'team', agent: 'claude', team: ['claude', 'codex', 'local'] }]);
+  assert.deepEqual([state.version, state.allow, state.defaults], ['0.12.0', { full: false, app: true }, { mode: 'team', agent: 'claude', team: ['claude', 'codex', 'local'] }]);
   await until(async () => (await ask('GET', '/remote/state', { token })).body.agents.local.ok, 'the agents');
   const { agents } = (await ask('GET', '/remote/state', { token })).body;
   assert.deepEqual(Object.keys(agents.codex).sort(), ['detail', 'model', 'name', 'ok']);

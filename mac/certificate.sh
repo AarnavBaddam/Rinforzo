@@ -14,7 +14,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Without -v: macOS lists only trusted ones there.
-identity() { security find-identity "$keychain" | awk -v name="\"$name\"" 'index($0, name) { print $2; exit }'; }
+identity() { security find-identity "$keychain" | awk '/"(Synolo|Secondo) Local Signing"/ { print $2; exit }'; }
 works() {
   cp /usr/bin/true "$work/try"
   codesign --force --sign "$1" --identifier dev.synolo.try "$work/try" 2>/dev/null && codesign -d -r- "$work/try" 2>/dev/null | grep -q 'certificate leaf'
@@ -22,8 +22,8 @@ works() {
 
 found=$(identity)
 if [[ -n $found ]]; then
-  works "$found" || fail "\"$name\" is in your login keychain, but codesign cannot use it. Look at it in Keychain Access"
-  print "\"$name\" is there and works."
+  works "$found" || fail "a certificate for signing is in your login keychain, but codesign cannot use it. Look at it in Keychain Access"
+  print "The certificate is there and works."
   exit 0
 fi
 

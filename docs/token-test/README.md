@@ -1,6 +1,6 @@
 # Token test
 
-Does Sýnolo use fewer tokens than Claude Code for the same work? Tested on 26 December 2026 with Sýnolo 0.10.0 and Claude Code 2.1.358 on macOS 27.
+Does Sýnolo use fewer tokens than Claude Code for the same work? Tested on 26 December 2026 with version 0.10.0, when Sýnolo was still called Secondo, and Claude Code 2.1.358 on macOS 27.
 
 **Short answer:** yes, much fewer on small tasks and somewhat fewer in a larger project. All 66 runs passed their check.
 

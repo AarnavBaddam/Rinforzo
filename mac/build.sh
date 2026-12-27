@@ -16,8 +16,9 @@ arch=$(lipo -archs "$node")
 for f in web/*.js; do node --check "$f" || fail "$f has a mistake, so the window would not open"; done
 
 # macOS ties what the user allowed to the signature. With a certificate, every build is the same app to it. This one of the
-# user's own is not trusted, so it is missing from the list that -v gives, and works all the same.
-sign_as=${SIGN_AS:-$(security find-identity "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | awk '/"Synolo Local Signing"/ { print $2; exit }')}
+# user's own is not trusted, so it is missing from the list that -v gives, and works all the same. One made under the app's
+# old name stays in use: with another, macOS would forget what the user allowed.
+sign_as=${SIGN_AS:-$(security find-identity "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | awk '/"(Synolo|Secondo) Local Signing"/ { print $2; exit }')}
 if [[ -z $sign_as ]]; then
   sign_as=-
   print -u2 "build: WARNING: there is no certificate to sign with. To macOS this build is another app than the last one, so the user has to allow Accessibility, Screen Recording and Full Disk Access all over again. To make a certificate, run: mac/certificate.sh"

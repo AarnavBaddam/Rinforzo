@@ -3,10 +3,12 @@
 How to use Sýnolo is in README.md. This file is for whoever changes it next.
 
 ## Name and look
-- In music for four hands, the synolo is the second player at the same piano. The program was called Harness until version 0.4.0 (December 25, 2026).
+- σύνολο is Greek for a whole made of parts, and for a set in mathematics. Write Sýnolo, with the accent, wherever somebody reads it. Where it is typed or a machine reads it, it is `synolo` or `Synolo`: the command, files and folders, addresses, headers, certificates. Code that compares app names has to accept both (`open` in `mac/screen.swift`).
+- It was Harness until version 0.4.0 (December 25, 2026) and Secondo until 0.11.0. `src/carry.ts` copies what `~/.secondo` holds at the first start, and waits until the old app is closed: two servers on one conversation could both go on with it after a limit. The old folder stays, and agents may not read it either.
 - Version 0.5 looked like a piano: keys, red felt, Bodoni titles. The user found it ugly. Since 0.6 the look is plain, in the spirit of T3 Code and Devin: near-black or white, hairlines, the system font, one blue for what to press next. No code or artwork comes from either.
 - The only other colours are the three AIs, and each has a mark too (`.swatch`), so colour is never the only sign: a circle for Claude, a square for Codex, a diamond for a local model. They are Sýnolo's own. The logos of Anthropic and OpenAI may not be used without permission, so they stay out of the app and its pictures. Amber and red are kept for warnings.
-- The icon is two bars, the second a little lower. `mac/art.swift` draws it for the app and the disk image; `web/icon.svg` is the same for the page.
+- The logo is a sigma in three strokes, one after the other, on blue: parts that make a whole. `mac/art.swift` draws it for the app and the disk image; `web/icon.svg` is the same for the page. The iPhone app has a copy of both in `Assets.xcassets`. The blue of the buttons (`--accent`) comes from it.
+- The file is `Synolo.app`. `en.lproj/InfoPlist.strings` gives it the name with the accent in the Finder, the Dock and System Settings.
 - The bundle id is `dev.synolo.app`. macOS ties permissions to it, so it should not change after a release.
 - Claude Code must stay unmodified and may not be bundled, and the app must not offer a Claude sign-in of its own (code.claude.com/docs/en/legal-and-compliance). It starts the user's own `claude`, or passes it a key the user saved.
 
