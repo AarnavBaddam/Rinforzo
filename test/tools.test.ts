@@ -47,7 +47,7 @@ test('run_command describes sandbox escape, while delegation recommends parallel
     'Run it outside the sandbox, for example to install packages or build an app with Xcode. The user is asked each time, so only when it is really needed.');
   const team = teamTools({} as any, { team: ['codex'], permissions: { full: true } } as any);
   const delegated = team.defs.find((d) => d.name === 'delegate')!;
-  assert.match((delegated.inputSchema.properties as any).full_access.description, /Pass full_access: false for reading, review and drafting, since agents with full access run one at a time/);
+  assert.match((delegated.inputSchema.properties as any).full_access.description, /Pass full_access: false for reading and review, since agents with full access run one at a time/);
 });
 
 test('files: read, list, search and edit, inside the project only', async (t) => {

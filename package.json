@@ -1,6 +1,6 @@
 {
   "name": "secondo",
-  "version": "0.7.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Run Claude, Codex, a hosted OpenAI model and a local model on one task, with its own tools, sandbox and git worktrees, and measure the local model.",
   "type": "module",

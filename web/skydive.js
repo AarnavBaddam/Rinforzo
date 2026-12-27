@@ -8,6 +8,7 @@ import { pill } from './menu.js';
 import { modelPicker, useModel } from './models.js';
 import { activeLocal, clock, effortFor, effortsOf, fastModel, modelFor, SHORT } from './names.js';
 import { $, act, api, go, inApp, isOver, isSmall, kept, part, rootOf, state, tell, toast, ui } from './state.js';
+import { resetButton } from './resets.js';
 
 /**
  * Skydive: tell the computer what to do, by typing or talking, watch it happen, stop it at once, and change direction as
@@ -253,8 +254,8 @@ function paintProblem(t) {
   const out = failed ?? (d.agent && spent(d.agent));
   const absent = !out && d.agent && state.agents?.[d.agent]?.ok === false;
   const ways = out ? waysOn(out.agent).filter((w) => !w.why) : [];
-  part($('.sky .trouble'), JSON.stringify([out, absent, d.agent, ways, Boolean(failed)]), () => [
-    out && h('div', { class: 'notice warn out-of' }, icon('warn'), h('div', {}, h('p', {}, `${AGENT[out.agent].name} is at its plan’s limit.${resetText(out)}`), h('div', { class: 'row ways' }, ways.map((w) => h('button', { class: 'btn small', type: 'button', onclick: act(async () => {
+  part($('.sky .trouble'), JSON.stringify([out, absent, d.agent, ways, Boolean(failed), t?.result?.limit?.resume, t?.contentKept, state.limits.map((l) => [l.agent, l.resets?.count, l.note])]), () => [
+    out && h('div', { class: 'notice warn out-of' }, icon('warn'), h('div', {}, h('p', {}, `${AGENT[out.agent].name} is at its plan’s limit.${resetText(out)}`), h('div', { class: 'row ways' }, out && resetButton(out.agent, failed && t), ways.map((w) => h('button', { class: 'btn small', type: 'button', onclick: act(async () => {
       if (w.id && activeLocal()?.id !== w.id) { await useModel(w.id); if (activeLocal()?.id !== w.id) return; }
       choose({ agent: w.agent });
       if (failed && t.contentKept) await send(t.prompt);

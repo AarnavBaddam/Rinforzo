@@ -1,7 +1,9 @@
 import { AGENT, SOURCE, STATE, count, duration, fileDiffs, h, icon, markdown, since, spinner } from './dom.js';
-import { describe, speaks, stepKey, toolCalls } from './log.js';
+import { openChatGit } from './chat-git.js';
+import { gitLink } from './git.js';
+import { describe, merged, speaks, stepKey, toolCalls } from './log.js';
 import { effortName, usedModel } from './names.js';
-import { $, act, api, asksOf, diffOf, isOver, keyed, ordered, part, rootOf, state, toast, ui } from './state.js';
+import { $, act, api, asksOf, diffOf, go, isOver, keyed, ordered, part, rootOf, say, state, toast, ui } from './state.js';
 import { followTimeline, paintTracks } from './timeline.js';
 
 /** The workspace beside a conversation: what the agents of one run are doing, and what came of it. */
@@ -151,19 +153,32 @@ const nothing = (glyph, text) => h('div', { class: 'nothing' }, icon(glyph), h('
 function progress(body, run) {
   const [plan, tracks, detail, did] = slots(body, 'plan', 'tracks', 'detail', 'did');
   const root = rootOf(run);
-  part(plan, `${JSON.stringify(root.plan)}`, () => root.plan && [h('h3', {}, 'Plan'), h('p', { class: 'soft' }, root.plan.summary), root.plan.steps.length > 0 && h('ol', {}, root.plan.steps.map((s) => h('li', {}, s)))]);
-  plan.hidden = !root.plan;
+  paintPlan(plan, root.plan);
   paintTracks(tracks, run);
   const t = run.tasks.get(state.work.task) ?? root;
   taskDetail(detail, run, t);
   paintDid(did, run, t);
+}
+/** The plan, with what is finished crossed off. Made once and changed in place, so that a step is seen being crossed off. */
+function paintPlan(box, plan) {
+  box.hidden = !plan;
+  if (!plan) return;
+  const { summary, steps, done = [] } = plan;
+  part(box, JSON.stringify([summary, steps]), () => [h('div', { class: 'row spread' }, h('h3', {}, 'Plan'), h('span', { class: 'hint num plan-count' })), h('p', { class: 'soft' }, summary),
+    steps.length > 0 && [h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Steps finished', 'aria-valuemin': 0, 'aria-valuemax': steps.length }, h('i')), h('ol', { class: 'plan-steps' }, steps.map((s) => h('li', {}, h('span', { class: 'plan-mark' }, icon('check')), h('span', {}, h('span', { class: 'plan-words' }, s), h('span', { class: 'unseen' })))))]]);
+  if (!steps.length) return;
+  say(box.querySelector('.plan-count'), `${done.length} of ${steps.length} done`);
+  const bar = box.querySelector('.progress');
+  bar.setAttribute('aria-valuenow', done.length);
+  bar.firstChild.style.width = `${(done.length / steps.length) * 100}%`;
+  for (const [i, li] of [...box.querySelectorAll('.plan-steps li')].entries()) { li.classList.toggle('done', done.includes(i)); say(li.querySelector('.unseen'), done.includes(i) ? ' (done)' : ''); }
 }
 const DONE = [['read_file', 'read', 'file'], ['list_files find_files search', 'searched', 'time'], ['edit_file write_file delete_file', 'changed files', 'time'], ['run_command', 'ran', 'command'], ['web_search web_fetch', 'used the web', 'time'],
   ['browser_open browser_look browser_click browser_type browser_screenshot', 'used the browser', 'time'], ['screen_look screen_do', 'used the screen', 'time']];
 /** What one agent did, step by step with the time. The conversation shows only the last few, and none once it is over. */
 function paintDid(box, run, t) {
   const calls = toolCalls(run.events);
-  const steps = run.events.filter((e) => e.taskId === t.id && !['completed', 'message', 'plan', 'artifact'].includes(e.kind) && speaks(e, calls));
+  const steps = merged(run.events.filter((e) => e.taskId === t.id && !['completed', 'message', 'plan', 'artifact'].includes(e.kind) && speaks(e, calls)));
   box.hidden = !steps.length;
   if (!box.firstChild) box.append(h('div', { class: 'row spread' }), h('p', { class: 'soft' }), h('ol', { class: 'steps timed' }));
   const [head, sum, list] = box.children;
@@ -182,7 +197,8 @@ const MAY = [['full', 'full access'], ['write', 'may change code'], ['app', 'app
 function taskDetail(box, run, t) {
   const isRoot = t.id === run.id;
   const u = t.result?.usage ?? {};
-  const metric = run.events.findLast((e) => e.taskId === t.id && e.kind === 'metric');
+  // A summary made on the way is measured too, but has no speed.
+  const metric = run.events.findLast((e) => e.taskId === t.id && e.kind === 'metric' && (e.data.prefillTps || e.data.decodeTps));
   if (!box.firstChild) box.append(...['row spread', 'task-title', 'facts', 'hint', 'trouble-is', 'prose', 'asked'].map((c) => h('div', { class: c })));
   const [head, title, facts, place, trouble, said, asked] = box.children;
   part(head, [t.id, t.state, asksOf(t).length].join(), () => [h('h3', { class: `row agent-${t.agent}` }, h('i', { class: 'swatch' }), AGENT[t.agent].name, h('span', { class: 'soft' }, t.role === 'solo' ? '' : t.role)), statusMark(t)]);
@@ -236,13 +252,14 @@ function change(run, t) {
 }
 export function changeButtons(t, d) {
   if (d.discarded) return h('span', { class: 'status cancelled' }, d.live ? 'Undone' : 'Discarded');
-  if (d.live) return h('div', { class: 'row' }, h('span', { class: 'status completed' }, icon('check'), 'In your files'), isOver(t) && discardButton(t, 'Undo', 'Put the old files back?', 'Your files are back as they were.'));
+  if (d.live) return h('div', { class: 'row' }, h('span', { class: 'status completed' }, icon('check'), 'In your files'), isOver(t) && toGit(t), isOver(t) && discardButton(t, 'Undo', 'Put the old files back?', 'Your files are back as they were.'));
   return h('div', { class: 'row' },
     t.workspace && h('button', { class: 'btn small ghost', title: `Open its copy\n${t.workspace.path}\nBranch ${t.workspace.branch}`, 'aria-label': 'Open its copy', onclick: act(() => api('POST', `/api/tasks/${t.id}/open`)) }, icon('out')),
     discardButton(t),
-    d.applied ? h('span', { class: 'status completed' }, icon('check'), 'Applied')
+    d.applied ? [h('span', { class: 'status completed' }, icon('check'), 'Applied'), toGit(t)]
       : t.state === 'completed' && h('button', { class: 'btn small primary', onclick: act(async () => { await api('POST', `/api/tasks/${t.id}/apply`); toast('Applied. The changes are uncommitted in your project.'); }) }, 'Apply'));
 }
+const toGit = (t) => h('button', { class: 'btn small', title: 'Commit this and push it', onclick: () => { if (t.projectDir) go(gitLink(t.projectDir)); else { const btn = document.querySelector('[data-menu="chat-git"]'); if (btn) openChatGit(btn); else go('#/git'); } } }, icon('branch'), 'Commit…');
 let discarding = null;
 /** Asks once more in place, since a discarded change cannot be brought back. */
 function discardButton(t, label = 'Discard', question = 'Delete it for good?', done = 'Discarded.') {

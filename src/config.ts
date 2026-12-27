@@ -17,23 +17,40 @@ export interface LocalModel {
   openrouter?: string | null;
 }
 
+export const WORKLOADS = ['less', 'normal', 'more'] as const;
+export type Workload = (typeof WORKLOADS)[number];
+
 export interface Config {
   port: number;
   lead: AgentId;
   claude: { model: string | null; effort: string | null; bin: string };
   /** searchModel: a quick one, for looking things up on the web. */
   codex: { model: string | null; effort: string | null; bin: string; searchModel: string };
-  /** One of `models` is in use at a time. idleMin: free its memory after this long unused; 0 is never. */
-  local: { active: string; models: LocalModel[]; thinking: boolean; effort: string | null; maxTokens: number; idleMin: number };
+  /**
+   * `active` is the one in use unless a task names another. idleMin: free a model's memory after this long unused; 0 is never.
+   * parallel: how many may run at once, never more than fit; 0 leaves it to what this Mac has.
+   */
+  local: { active: string; models: LocalModel[]; thinking: boolean; effort: string | null; maxTokens: number; idleMin: number; parallel: number };
   /** sandboxed: run at once, but locked in. ask: ask the user before each one. off: no commands. */
   commands: 'sandboxed' | 'ask' | 'off';
   /** What the user has agreed to in principle. Each task still has to be given it. */
   allow: { full: boolean; screen: boolean };
+  /** The connection for the user's phones (src/remote.ts). full: they may use full access too, where `allow.full` is on. */
+  remote: { enabled: boolean; port: number; full: boolean };
   /** May agents search the web and read pages? */
   web: boolean;
   worktree: { branchPrefix: string };
   browser: { bin: string; show: boolean };
-  concurrency: Record<AgentId, number>;
+  /** How many at once. For local models that is `local.parallel`. */
+  concurrency: Record<Exclude<AgentId, 'local'>, number>;
+  /** How much of a team's work each one gets, next to the others. The lead is told, and reminded. */
+  workload: Record<AgentId, Workload>;
+  /** Whether the lead may also hire a second agent of its own kind. */
+  leadHelps: boolean;
+  /** When a plan's limit stops a run, go on by itself once the limit has reset. */
+  autoContinue: boolean;
+  /** How often a lead gets to see what its workers are doing, in minutes. */
+  checkEveryMin: number;
   taskTimeoutMin: number;
   runTimeoutMin: number;
   /** Prompts and outputs stay in memory only unless this is on. */
@@ -48,6 +65,8 @@ export interface Config {
   bench: { runs: number; maxTokens: number; thresholdPct: number };
   recentProjects: string[];
   projects: string[];
+  /** Folders opened in Git that are not projects, newest first. */
+  gitFolders: string[];
   /** Existing configs are seeded from recentProjects exactly once. */
   projectsSeeded: boolean;
 }
@@ -57,13 +76,19 @@ export const DEFAULTS: Config = {
   lead: 'claude',
   claude: { model: null, effort: null, bin: 'claude' },
   codex: { model: null, effort: null, bin: 'codex', searchModel: 'gpt-6-luna' },
-  local: { effort: null, active: 'local', models: [{ id: 'local', name: 'Local model', url: 'http://127.0.0.1:8080', start: null, model: null }], thinking: false, maxTokens: 8192, idleMin: 15 },
+  local: { effort: null, active: 'local', models: [{ id: 'local', name: 'Local model', url: 'http://127.0.0.1:8080', start: null, model: null }], thinking: false, maxTokens: 8192, idleMin: 15, parallel: 0 },
   commands: 'sandboxed',
   allow: { full: false, screen: false },
+  remote: { enabled: false, port: 4518, full: false },
   web: true,
   worktree: { branchPrefix: 'secondo' },
   browser: { bin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', show: false },
-  concurrency: { claude: 2, codex: 3, local: 1 },
+  concurrency: { claude: 2, codex: 3 },
+  // A model on this Mac costs nothing to run.
+  workload: { claude: 'normal', codex: 'normal', local: 'more' },
+  leadHelps: false,
+  autoContinue: true,
+  checkEveryMin: 3,
   taskTimeoutMin: 15,
   runTimeoutMin: 60,
   saveContent: false,
@@ -74,6 +99,7 @@ export const DEFAULTS: Config = {
   bench: { runs: 10, maxTokens: 128, thresholdPct: 1 },
   recentProjects: [],
   projects: [],
+  gitFolders: [],
   projectsSeeded: false,
 };
 
@@ -81,6 +107,13 @@ export function dataDir(): string {
   const dir = process.env.SECONDO_HOME ?? join(homedir(), '.secondo');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
+}
+
+/** Why a phone may not use full access, in words for the user. Null when it may: that takes a yes in two places. */
+export function phoneBar({ allow, remote }: Config): string | null {
+  if (allow.full && remote.full) return null;
+  const where = [!allow.full && '“Full access” under Permissions', !remote.full && '“Phones may use full access” under Phone'].filter(Boolean).join(' and ');
+  return `Phones may not use full access. To allow it, open Settings in Secondo on your Mac and turn on ${where}.`;
 }
 
 /** A folder with nothing in it, to start agents in that should only see what they are sent. */
@@ -114,12 +147,13 @@ const CHOICES: Record<string, readonly string[]> = {
   lead: AGENTS,
   telemetry: ['minimal', 'standard', 'detailed'],
   commands: ['sandboxed', 'ask', 'off'],
+  'workload.claude': WORKLOADS, 'workload.codex': WORKLOADS, 'workload.local': WORKLOADS,
   'claude.effort': EFFORTS, 'codex.effort': EFFORTS, 'local.effort': EFFORTS,
 };
 const RANGES: Record<string, [number, number]> = {
-  port: [1024, 65535], taskTimeoutMin: [1, 240], runTimeoutMin: [1, 720], retentionDays: [1, 3650],
-  'local.maxTokens': [16, 131072], 'local.idleMin': [0, 720], 'bench.runs': [2, 50], 'bench.maxTokens': [16, 4096], 'bench.thresholdPct': [0.1, 50],
-  'concurrency.claude': [1, 8], 'concurrency.codex': [1, 8], 'concurrency.local': [1, 8],
+  port: [1024, 65535], 'remote.port': [1024, 65535], checkEveryMin: [1, 30], taskTimeoutMin: [1, 240], runTimeoutMin: [1, 720], retentionDays: [1, 3650],
+  'local.maxTokens': [16, 131072], 'local.idleMin': [0, 720], 'local.parallel': [0, 8], 'bench.runs': [2, 50], 'bench.maxTokens': [16, 4096], 'bench.thresholdPct': [0.1, 50],
+  'concurrency.claude': [1, 8], 'concurrency.codex': [1, 8],
 };
 
 function normalizeLegacyClaude(model: string): string {
@@ -163,6 +197,7 @@ function problems(value: unknown, path = ''): string[] {
   if (choice && !choice.includes(String(value))) return [`${path} must be one of ${choice.join(', ')}`];
   const range = RANGES[path];
   if (range && !(typeof value === 'number' && value >= range[0] && value <= range[1])) return [`${path} must be ${range[0]} to ${range[1]}`];
+  if (['local.parallel', 'remote.port'].includes(path) && !Number.isInteger(value)) return [`${path} must be a whole number`];
   if (path === 'worktree.branchPrefix' && !/^[\w][\w.-]*$/.test(String(value))) return [`${path} may hold only letters, digits, dots and dashes`];
   return [];
 }
@@ -180,6 +215,9 @@ export function loadConfig(): Config {
   // Before there was a list, there was one address.
   const old = isPlain(saved) && isPlain(saved.local) ? saved.local : {};
   if (typeof old.url === 'string' && !old.models) old.models = [{ ...DEFAULTS.local.models[0], url: old.url, model: old.model }];
+  // How many local jobs at once was a plain number until it was worked out. More than one was somebody's choice.
+  const wish = isPlain(saved) && isPlain(saved.concurrency) ? saved.concurrency.local : null;
+  if (typeof wish === 'number' && wish > 1 && old.parallel === undefined) (saved as Plain).local = { ...old, parallel: Math.min(Math.round(wish), 8) };
   const config = settle(merge(structuredClone(DEFAULTS), saved));
   // Seed once from the old recent list, including the empty case. The marker prevents a removed
   // project from being reintroduced on the next launch.

@@ -32,6 +32,7 @@ export function limitOf(t) {
   // No time was given. The plan has been read again since, and says there is room.
   const since = state.limits?.find((x) => x.agent === l.agent);
   if (!l.resetsAt && since?.windows.length && since.at > (t.endedAt ?? 0) + 60_000 && !outOf(l.agent)) return null;
+  if (since?.clearedAt && t.endedAt != null && since.clearedAt > t.endedAt) return null;
   return { ...l, resetsAt: l.resetsAt ?? outOf(l.agent)?.resetsAt ?? null };
 }
 export const resetText = (l) => (l.resetsAt ? ` It resets in ${until(l.resetsAt)}, ${moment(l.resetsAt)}.` : '');

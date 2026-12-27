@@ -4,11 +4,15 @@ import { paintAsks } from './asks.js';
 import { composer, followOn, paintPills, paintSend, paintTrouble, recall, settle, useAgain } from './composer.js';
 import { paintContext } from './context.js';
 import { openFind } from './find.js';
-import { describe, speaks, stepKey, toolCalls } from './log.js';
+import { gitLink, gitPage, loadGit } from './git.js';
+import { openChatGit } from './chat-git.js';
+import { opens } from './menu.js';
+import { describe, isTold, merged, speaks, stepKey, toolCalls } from './log.js';
 import { gotLocal, modelPicker, stopEditing, useModel } from './models.js';
 import { clock, usedModel } from './names.js';
 import { edge } from './panels.js';
 import { pastedIn, sentMessage } from './paste.js';
+import { gotRemote, loadPhone } from './phone.js';
 import { addProject, listed, removeProject } from './projects.js';
 import { gotQueue, paintQueue, wasQueued } from './queue.js';
 import { settingsPage } from './settings.js';
@@ -21,7 +25,7 @@ import { firstVisit, paintWelcome, welcomePage } from './welcome.js';
 import { changeButtons, isDiscarding, isOpen, paintWork, show, statusMark, tickWork, workspace } from './work.js';
 
 const app = $('#app');
-const PAGES = { usage: usagePage, speed: speedPage, settings: settingsPage };
+const PAGES = { git: gitPage, usage: usagePage, speed: speedPage, settings: settingsPage };
 
 // --- Moving around ---
 
@@ -35,6 +39,7 @@ async function route() {
   const wanted = ['thread', 'run'].includes(name) && id;
   const welcome = name === 'welcome' || (['', 'new'].includes(name) && firstVisit());
   if (name !== 'skydive') leaveSkydive();
+  arrive();
   state.view = wanted ? { name: 'thread', id } : { name: welcome ? 'welcome' : PAGES[name] || name === 'skydive' ? name : 'new', part: id };
   if (wanted) {
     const same = state.thread && (state.thread.id === id || state.thread.runs.some((r) => r.id === id));
@@ -51,7 +56,15 @@ async function route() {
   if (state.view.name === 'new' && !state.usage) loadUsage().catch(() => {});
   if (name === 'usage') loadUsage().catch((e) => toast(e.message, true));
   if (name === 'speed') loadSpeed().catch((e) => toast(e.message, true));
+  if (name === 'settings' && id === 'phone') loadPhone().catch((e) => toast(e.message, true));
   if (name === 'settings') { void loadAgents(); void loadMac().then(() => { if (state.view.name === 'settings') renderMain(); }).catch(() => {}); }
+}
+/** Let the new page come in softly. Only when the user goes somewhere: a page that is drawn again stays still. */
+let arriving = 0;
+function arrive() {
+  clearTimeout(arriving);
+  app.classList.add('arriving');
+  arriving = setTimeout(() => app.classList.remove('arriving'), 500);
 }
 const asRun = ({ id, tasks, events }) => ({ id, tasks: new Map(tasks.map((t) => [t.id, t])), events });
 async function loadThread(id) {
@@ -122,7 +135,7 @@ function renderAll() {
   app.replaceChildren(h('div', { class: `frame ${sideHidden ? 'wide' : ''}` },
     h('aside', { class: 'side' },
       h('div', { class: 'mark drag' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Secondo'), h('button', { class: 'plain', title: 'Hide the sidebar (⌘B)', 'aria-label': 'Hide the sidebar', onclick: toggleSide }, icon('side'))),
-      h('nav', { class: 'nav' }, page('new', 'New task', 'plus', '⌘N', () => newTask()), page('find', 'Search', 'search', '⌘K', find), page('skydive', 'Skydive', 'dive'), page('usage', 'Usage', 'chart'), page('speed', 'Model speed', 'speed')),
+      h('nav', { class: 'nav' }, page('new', 'New task', 'plus', '⌘N', () => newTask()), page('find', 'Search', 'search', '⌘K', find), page('skydive', 'Skydive', 'dive'), page('git', 'Git', 'branch'), page('usage', 'Usage', 'chart'), page('speed', 'Model speed', 'speed')),
       h('div', { class: 'projects-bar' }, h('h2', {}, 'Projects'), h('button', { class: 'btn small ghost', type: 'button', title: 'Put a folder on the list', onclick: act(newProject) }, icon('plus'), 'Add project')),
       h('div', { class: 'threads' }),
       h('div', { class: 'side-top-foot' }),
@@ -149,6 +162,7 @@ function find() {
     { title: 'New task', note: inApp ? '⌘N' : '', glyph: 'plus', run: () => newTask() },
     { title: 'Add project', words: 'folder new open', glyph: 'folder', run: () => void act(newProject)() },
     { title: 'Skydive', words: 'computer use screen voice talk mouse control', glyph: 'dive', run: () => go('#/skydive') },
+    { title: 'Git: commit and push', words: 'commit push branch repository git', glyph: 'branch', run: () => { const btn = document.querySelector('[data-menu="chat-git"]'); if (state.thread && btn) openChatGit(btn); else go('#/git'); } },
     { title: 'Usage and plan limits', words: 'tokens cost price saved', glyph: 'chart', run: () => go('#/usage') },
     { title: 'Model speed', words: 'benchmark tokens per second', glyph: 'speed', run: () => go('#/speed') },
     { title: 'Settings', note: inApp ? '⌘,' : '', glyph: 'gear', run: () => go('#/settings') },
@@ -245,7 +259,7 @@ function paintThread() {
   const last = rootOf(thread.runs.at(-1));
   const open = isOpen();
   $('.thread').classList.toggle('with-work', open);
-  part($('.chat > .top'), JSON.stringify([thread.id, last.id, last.state, asksOf(last).length, open]), () => [sideButton(), first.projectDir && h('span', { class: 'where', title: first.projectDir }, folder(first.projectDir)), h('h1', { title: first.title }, first.title), statusMark(last),
+  part($('.chat > .top'), JSON.stringify([thread.id, last.id, last.state, asksOf(last).length, open]), () => [sideButton(), first.projectDir && h('button', { class: 'where', type: 'button', title: `${first.projectDir}\nBranches, commits and pushing`, onclick: () => go(gitLink(first.projectDir)) }, folder(first.projectDir)), h('h1', { title: first.title }, first.title), h('button', { class: 'plain git-btn', type: 'button', 'data-menu': 'chat-git', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'Git: commit and push', 'aria-label': 'Git', ...opens(openChatGit) }, icon('branch'), h('span', {}, 'Git')), statusMark(last),
     h('button', { class: 'plain', 'aria-pressed': String(open), title: `${open ? 'Hide' : 'Show'} the workspace (⌘J)`, 'aria-label': 'Workspace', onclick: toggleWork }, icon('panel'))]);
   readTalk();
   const box = $('.turns');
@@ -263,11 +277,12 @@ function paintThread() {
 }
 
 const opened = new Set();
+const sentFiles = (files) => h('div', { class: 'said-files' }, files.map((f) => h('span', { title: f }, icon('file'), folder(f))));
 function paintTurn(el, run) {
   const [said, by, log, asks, answer, made, foot] = el.children;
   const root = rootOf(run);
   const over = isOver(root);
-  part(said, `${root.contentKept}/${root.prompt.length}/${pastedIn(root).length}`, () => (root.contentKept ? [sentMessage(root), root.files?.length > 0 && h('div', { class: 'said-files' }, root.files.map((f) => h('span', { title: f }, icon('file'), folder(f)))), h('div', { class: 'said-more' },
+  part(said, `${root.contentKept}/${root.prompt.length}/${pastedIn(root).length}`, () => (root.auto ? h('p', { class: 'by-itself' }, icon('again'), 'The limit reset, so this continued automatically.') : root.contentKept ? [sentMessage(root), root.files?.length > 0 && sentFiles(root.files), h('div', { class: 'said-more' },
     h('button', { class: 'plain', type: 'button', title: 'Copy the message', 'aria-label': 'Copy the message', onclick: act(async () => { await navigator.clipboard.writeText(root.prompt); toast('Copied.'); }) }, icon('copy')),
     h('button', { class: 'plain', type: 'button', title: 'Use again: put it in the message box', 'aria-label': 'Use again', onclick: () => useAgain(root) }, icon('again')))]
     : h('div', { class: 'bubble' }, h('span', { class: 'soft' }, 'This message was not saved.'))));
@@ -284,23 +299,26 @@ function paintTurn(el, run) {
     h('span', {}, when(root.endedAt)), cost > 0 && h('span', { title: 'What this would cost at API prices, as reported by Claude Code' }, `$${cost.toFixed(3)} API value`)]);
 }
 const RECENT = 5;
-/** What the agents did: the last few steps while they work, one line once they are done. */
+/** What the agents did: the last few steps while they work, one line once they are done. What the user said meanwhile always shows. */
 function paintLog(box, run, root, over) {
   const open = opened.has(run.id);
   const calls = toolCalls(run.events);
   // How a run ended shows in other ways.
-  const steps = run.events.filter((e) => (e.taskId !== run.id || !['completed', 'failed', 'timed_out', 'cancelled', 'artifact'].includes(e.kind)) && speaks(e, calls));
+  const steps = merged(run.events.filter((e) => (e.taskId !== run.id || !['completed', 'failed', 'timed_out', 'cancelled', 'artifact'].includes(e.kind)) && speaks(e, calls)));
+  const did = steps.filter((e) => !isTold(e));
   if (!box.firstChild) box.append(h('button', { class: 'log-head', type: 'button', onclick: () => { if (!opened.delete(run.id)) opened.add(run.id); paintThread(); } }, spinner(`agent-${root.agent}`), h('span', { class: 'clock' }), h('small'), icon('down')), h('ol', { class: 'steps' }));
   const [head, list] = box.children;
   const [spin, time, many, down] = head.children;
   head.setAttribute('aria-expanded', String(open));
   spin.hidden = over;
   say(time, clock(root));
-  say(many, steps.length ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : '');
-  down.style.display = steps.length > (over ? 0 : RECENT) ? '' : 'none';
-  const shown = open ? steps : over ? [] : steps.slice(-RECENT);
+  say(many, did.length ? `${did.length} ${did.length === 1 ? 'step' : 'steps'}` : '');
+  down.style.display = did.length > (over ? 0 : RECENT) ? '' : 'none';
+  const recent = new Set(over ? [] : did.slice(-RECENT));
+  const shown = open ? steps : steps.filter((e) => isTold(e) || recent.has(e));
   list.hidden = !shown.length;
   keyed(list, shown, (e) => stepKey(e, calls), (e) => {
+    if (isTold(e)) return h('li', { class: 'you-said' }, e.data.text ? sentMessage({ id: e.data.id, prompt: e.data.text }) : h('div', { class: 'bubble' }, h('span', { class: 'soft' }, 'This message was not saved.')), e.data.files?.length > 0 && sentFiles(e.data.files));
     const [text, glyph, tone = ''] = describe(e, calls);
     return h('li', { class: `agent-${e.agent} ${tone}` }, h('span', { class: 'glyph', title: AGENT[e.agent].name }, icon(glyph)), h('div', {}, text));
   });
@@ -347,6 +365,7 @@ function receive(m) {
     if (news.length) void tell('notify', { title: `${AGENT[agent].name} is waiting for you`, body: news[0].text, thread: task.threadId });
     else if (old && !isOver(old) && isOver(task) && task.state !== 'cancelled') void tell('notify', { title: task.state === 'completed' ? 'Task done' : 'Task stopped', body: task.title, thread: task.threadId });
     if (!task.parentId || waited !== state.asks.length) { renderSide(); paintStart(); }
+    if (state.view.name === 'git' && isOver(task)) void loadGit(true);
     const run = openRun(rootId);
     if (run) { run.tasks.set(id, task); schedule(); }
   } else if (m.type === 'text') {
@@ -361,6 +380,7 @@ function receive(m) {
     if (state.view.name === 'speed' && m.metric.arm === 'task') renderMain();
   } else if (m.type === 'local') gotLocal(m.local);
   else if (m.type === 'queue') gotQueue(m.queue);
+  else if (m.type === 'remote') gotRemote(m.remote);
   else if (m.type === 'limits') { state.limits = m.limits; paintLeft(); }
   else if (m.type === 'usage') usageNews();
   else if (m.type === 'bench') {
@@ -415,12 +435,12 @@ function listen() {
   source.onerror = () => { if (connected && !warned) { warned = true; toast(`Lost the Secondo server. Trying to reconnect.${inApp ? '' : ' If it stays away, run: secondo ui'}`, true); setTimeout(() => { warned = false; }, 30_000); } };
 }
 
-Object.assign(ui, { route, main: renderMain, meter: renderMeter, paint: paintThread, loadAgents, addRun, side: renderSide, pills: () => { paintPills(); paintSkydive(); }, start: paintStart,
+Object.assign(ui, { route, main: renderMain, meter: renderMeter, paint: paintThread, loadAgents, addRun, side: renderSide, pills: () => { paintPills(); paintSkydive(); }, start: paintStart, paintLeft,
   /** What macOS allows has changed. Not under the user's hands: a dialog that is open draws itself. */
   mac: () => { if (state.view.name === 'settings' && state.view.part === 'rules' && !$('.agree')) renderMain(); paintSkydive(); } });
 
 // The app has these in its menus, and calls them from there.
-const COMMANDS = { new: () => newTask(), find, side: toggleSide, work: toggleWork, usage: () => go('#/usage'), settings: () => go('#/settings'), speed: () => go('#/speed'), skydive: () => go('#/skydive') };
+const COMMANDS = { new: () => newTask(), find, side: toggleSide, work: toggleWork, usage: () => go('#/usage'), settings: () => go('#/settings'), speed: () => go('#/speed'), git: () => go('#/git'), skydive: () => go('#/skydive') };
 // Nothing to go to before setup is done.
 const command = (name) => { if (state.config && state.view.name !== 'welcome') COMMANDS[name]?.(); };
 window.addEventListener('secondo', (e) => command(e.detail));

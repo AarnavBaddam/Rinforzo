@@ -21,6 +21,7 @@ secondo ask codex "Add milk to my Reminders" --screen
 secondo limits                                    # what is left of your plans
 secondo usage                                     # tokens used, and their price through the API
 secondo queue                                     # messages waiting in each conversation
+secondo phone                                     # whether your iPhone can connect, and which are paired
 secondo bench --compare
 secondo --help
 ```
@@ -45,7 +46,12 @@ The first time, one page helps you set it up. It shows which AIs are ready, and 
 - **Left:** your projects and their conversations. Deleting one also deletes any copies its agents left.
 - **Left, at the bottom:** what is left of your plan limits, always in view, and the local model in use.
 - **Middle:** the conversation. In the message box, pick Team, Claude, Codex or Local, and a model for that AI. You can switch in the middle of a conversation, and in the app ⌘1 to ⌘4 do the same. Under it, choose the project and what agents may do. Return sends, Shift-Return starts a new line.
+- **Messages that wait:** what you send while agents work is queued above the message box and goes out when they are done. Press Send now and the agent gets it at its next step, without stopping its work. If it finishes first, your message goes out next. You can take it back until it has arrived.
 - **Right:** the workspace. Progress has the plan and every agent on one clock, Changes has the files to review and apply, Terminal has the commands, and Screen shows what agents see on your screen, in the browser and in simulators. It follows the agents until you pick a tab.
+
+**Git**, in the sidebar, shows a project's branches, changed files and latest commits. You can commit, push, pull, and create, switch, merge and delete branches there. Pull fetches, then goes forward when nothing is new here, and merges when both sides have new commits; it never rebases or forces, and when files clash or changes to tracked files are uncommitted, nothing changes and the message says why. When somebody else pushed before you, your push is refused and Pull appears beside Push; pull, then push again. New files that look like they hold secrets are left out unless you tick them. After an agent's change is applied, Commit takes you there.
+
+The **Git** button after the title of a chat commits and pushes from there, also without a project: it finds the repositories in which that chat's agents changed files, and any other folder can be opened there or on the Git page. Your whole home folder, your Library and Secondo's own data are refused.
 
 A reply goes on from what was said before. If you have not applied an earlier change yet, the next agent's copy already has it, and applying the newer change applies the older one first.
 
@@ -61,7 +67,11 @@ The app is not signed with an Apple developer certificate. On a Mac that downloa
 | Codex | Your Codex sign-in and ChatGPT plan, or an OpenAI API key if you save one |
 | Local model | A model server on this Mac (see [Local models](#local-models)) |
 
-All three get the same tools, and any of them can work alone or lead. The lead is Claude unless you pick another. It writes a short plan, hands out work and combines the answers. The others work at the same time and cannot hand work on. If one fails or runs out of time, the rest carry on.
+All three get the same tools, and any of them can work alone or lead. The lead is Claude unless you pick another. It writes a short plan, hands out the work, reviews what comes back and crosses off each finished step. It writes no code itself. Every 3 minutes, or as often as you choose in Settings, it gets a report of what each of the others is really doing, with warnings for one that repeats itself, keeps failing or changes nothing. It can put a worker right without stopping it. The others work at the same time and cannot hand work on. If one fails or runs out of time, the rest carry on.
+
+In Settings, Agents, you choose who does the work: Less, Normal or More for each AI. The local model starts at More, because it does not use up a plan. The lead is told this and reminded when that AI has nothing to do, but it still decides what each one can handle.
+
+When a 5-hour or weekly limit stops a message, Secondo goes on with it once the limit resets, as long as it is open and the Mac is awake. You can turn that off for one message, or for all of them in Settings.
 
 The app shows plans, handoffs, tool use, pictures and answers as they happen. It never shows or saves a model's hidden reasoning.
 
@@ -87,7 +97,7 @@ The last two are off until you allow them, once, when you first pick them or in 
 - Everything else you can do by hand, it can do, in any account you are signed in to. Do not leave it alone with something you would not want sent, bought or deleted.
 - macOS wants two permissions first: Accessibility and Screen Recording, for Secondo (or for Terminal, if you start Secondo there). `secondo mac` shows what is on. After an update macOS may show them as on when they are not: remove Secondo from both lists and add it again.
 
-**What leaves this Mac.** What an agent reads, and the pictures of your screen, go to the company behind it: Anthropic for Claude, OpenAI for Codex. With a local model they stay here. Web searches, also a local model's, go through your Codex sign-in, or through Claude's if Codex is not there. You can turn the web off in Settings.
+**What leaves this Mac.** What an agent reads, and the pictures of your screen, go to the company behind it: Anthropic for Claude, OpenAI for Codex. With a local model they stay here. Web searches, also a local model's, go through your Codex sign-in, or through Claude's if Codex is not there. You can turn the web off in Settings. The Usage page asks openrouter.ai for its public price list, without sending anything about your use.
 
 **Code changes.** Each agent works in its own git worktree, made from your last commit, so anything you have not committed is not in it. Your own files stay as they are. When the agent is done you review the change, then apply it with the button or `secondo apply <id>`. It lands uncommitted. `secondo discard <id>` deletes the copy instead. If two agents change the same file, you are told.
 
@@ -100,6 +110,22 @@ The last two are off until you allow them, once, when you first pick them or in 
 **When an agent asks you something**, the run waits up to an hour, and the wait does not count against its time limit. Answer in the app, in the terminal, or with `secondo reply <id> yes`, `no` or `"your answer"`.
 
 Everything an agent starts is stopped when it finishes. Files that hold secrets, such as `.env` and private keys, are not shown to agents unless you give them full access.
+
+## Your iPhone
+
+With the Secondo app on your iPhone you see what your agents are doing, answer their questions and send them work. The work runs on this Mac, which has to be awake with Secondo open. It is off until you turn it on.
+
+1. In Settings, Phone, turn on Phone connection. macOS may ask once whether Secondo (it may say "node") may accept incoming connections: choose Allow.
+2. Put the app on your phone. It is not in the App Store, so you build it with Xcode from the `ios/` folder: connect the iPhone, choose it at the top of the window, choose your Apple account as the team under Signing & Capabilities, and press Run. The iPhone asks you to turn on Developer Mode the first time. With a free Apple account the app stops opening after 7 days, and you press Run again.
+3. Press Pair an iPhone and scan the code with the app. A code works once, for 10 minutes. Whoever scans it can use Secondo on this Mac, so show it to nobody.
+
+**At home** it works when the phone is on the same Wi-Fi. **Away from home**, put both on a private network such as Tailscale, then pair the phone again so that it learns the new address. Never open the port on your router.
+
+**What a phone can do.** It can see your conversations, start work in your projects, stop it, and answer agents, also when one asks to run a command outside the sandbox. It cannot change settings, see your keys, apply changes, or start anything that uses your screen. Full access needs two switches: Full access under Permissions, and "Phones may use full access" under Phone. With both on, anyone who has the unlocked phone in hand can have agents read, change and delete any file on this Mac and run any command.
+
+**Lost your phone?** Press Remove next to it in Settings, Phone. It is cut off at once.
+
+The connection is encrypted, and the phone accepts only the certificate of your Mac. It uses port 4518, which you can change; phones then have to pair again. `secondo phone` shows whether it is on.
 
 ## Local models
 
@@ -121,7 +147,14 @@ For each model you give a name, an address and, if you like, the command that st
 
 You do not need to start one that has a start command. Secondo loads the one in use when a task needs it, and frees its memory after 15 minutes without work, or whatever you set in Settings.
 
-**One at a time.** Two large models rarely fit in memory together, so switching unloads the last one first. If you started that one yourself, or another program did, Secondo asks before stopping it. It cannot stop another program from loading a second model later.
+**How many at once.** That depends on your Mac. On one with 32 GB it is normally one at a time: jobs take turns, and switching unloads the last model first. On a large one, such as 512 GB, several run side by side, up to 8. Secondo goes by the memory, the size of the model files, and what is free at that moment, and leaves room for your other apps. Settings, Local models shows what it came to and why, and lets you choose a lower number. `secondo model` says the same.
+
+- To run one model more than once, its start command has to name the port of its address, as in the table above. Each copy gets a port of its own. A server that takes several requests at a time is filled first.
+- A model whose size Secondo cannot tell, such as one that is downloaded by name, runs alone.
+- A local model can lead other local ones. With room for one, they take turns. With room for more, the lead keeps its own. It can also give easy work to a smaller model on your list.
+- If you started a model yourself, or another program did, it counts, but Secondo asks before stopping it. It cannot stop another program from loading a second model later.
+
+**Long conversations.** When a conversation with a local model has nearly filled its context, the model writes a summary, which takes the place of the older steps, and goes on. Your task and what you said on the way stay word for word. The feed says when that happens, and the circle under the message box goes down.
 
 **Adding one.** Use "Add a model" in Settings, or:
 
@@ -161,9 +194,11 @@ The Usage page has two parts. `secondo limits` and `secondo usage` show the same
 
 **Plan limits** come from Claude Code and Codex themselves. Asking costs no tokens. The page also says when each limit resets, and whether you would run out before then at the pace so far.
 
+When your ChatGPT plan has saved resets, the Usage page and the notice in a chat at its limit offer "Use a saved reset". It asks first, since it cannot be undone. OpenAI takes one when a limit has less than 80% left, or in the last 48 hours before the reset expires while any limit is below 100%. Conversations that wait for the limit then go on. Claude's resets can only be used on claude.ai or in Anthropic's own apps, so Secondo has a link there, and notices afterwards that the limit is free again. With an API key there are no resets.
+
 **Tokens used** covers the past 24 hours, 7, 30 and 90 days, for all your AIs or one of them. It counts everything done in Secondo. If you allow it, it also counts what Claude Code and Codex did outside Secondo, from the logs they keep on this Mac. Only counts, model names and times are kept, and nothing is sent anywhere. Claude Code deletes its own logs after a while, 30 days unless you changed that, so older days can only be shown once Secondo has counted them.
 
-**API prices** are what the same tokens would cost at each company's standard rates on the date shown on the page, cache prices included. They are an estimate, not a bill. A model without a listed price is shown without one. Local model savings use OpenRouter's public catalog and exact family, version and size matches. You can set `openrouter` on a local model entry to choose its catalog ID; an unknown model has no price.
+**API prices** are what the same tokens would cost at each company's standard rates on the date shown on the page, cache prices included. They are an estimate, not a bill. A model without a listed price is shown without one. Local model savings use OpenRouter's public catalog and exact family, version and size matches. When the Usage page works them out, `scripts/local-savings.py` asks `openrouter.ai` for the catalog every time, and keeps the answer on this Mac for when it cannot be reached. Nothing else is sent: the request has no body and no token counts, and your usage stays in `usage.sqlite` here. You can set `openrouter` on a local model entry to choose its catalog ID; an unknown model has no price.
 
 Not counted: chats in the ChatGPT and Claude apps and websites, other computers, and local models used outside Secondo.
 
@@ -171,9 +206,9 @@ Not counted: chats in the ChatGPT and Claude apps and websites, other computers,
 
 Everything stays on this Mac, in `~/.secondo`. By default that is timings, token counts, which agent did what, and which folder it worked in. Prompts, answers, changes and queued messages are not saved, so after a restart you will not see old text or queued prompts. A change can still be reviewed and applied after a restart, because it is read from the agent's copy. Pictures are kept only until a restart.
 
-To keep prompts, answers and queued messages, turn on saving in Settings. Queue messages are sent one after another per conversation; a failed, stopped or blocked message pauses the rest until you resume it. Records are deleted after 30 days, token counts after 400. Keys go in the Keychain.
+To keep prompts, answers and queued messages, turn on saving in Settings. Queue messages are sent one after another per conversation; a failed, stopped or blocked message pauses the rest until you resume it. Send now sends one right away, also when the rest are paused. Records are deleted after 30 days, token counts after 400. Keys go in the Keychain.
 
-Secondo only answers this Mac, at `http://127.0.0.1:4517`.
+Secondo only answers this Mac, at `http://127.0.0.1:4517`. If you turn on the phone connection, it also answers the phones you paired, on port 4518 (see [Your iPhone](#your-iphone)).
 
 ## Working on it
 
@@ -183,4 +218,4 @@ npm run typecheck # needs `npm install` first
 npm run app       # builds dist/Secondo.app and the .dmg, and downloads nothing
 ```
 
-`src/orchestrator.ts` runs tasks, `src/tools.ts` holds the agents' tools, `src/adapters/` has one file per agent, `web/` is the interface, and `mac/` is the app around it. `src/sandbox.ts`, `src/worktree.ts`, `src/browser.ts`, `src/simulator.ts`, `src/web.ts`, `src/undo.ts`, `src/models.ts`, `src/usage.ts`, `src/limits.ts`, `src/prices.ts` and `src/setup.ts` do what their names say. `src/screen.ts` talks to `mac/screen.swift`, the small program that sees and uses the screen. Its way of working, with numbered elements and short batches of steps, was inspired by [Freefall](https://github.com/walidboulanouar/freefall); no code was taken from it. To run a second copy with its own data, set `SECONDO_HOME`.
+`src/orchestrator.ts` runs tasks, `src/tools.ts` holds the agents' tools, `src/checkin.ts` writes the lead's reports, `src/capacity.ts` works out how many local models fit, `src/compact.ts` shortens long conversations, `src/adapters/` has one file per agent, `src/remote.ts` answers phones as `docs/phone-api.md` describes, `web/` is the interface, and `mac/` is the app around it. `src/sandbox.ts`, `src/worktree.ts`, `src/browser.ts`, `src/simulator.ts`, `src/web.ts`, `src/undo.ts`, `src/repo.ts`, `src/models.ts`, `src/usage.ts`, `src/limits.ts`, `src/prices.ts` and `src/setup.ts` do what their names say. `src/screen.ts` talks to `mac/screen.swift`, the small program that sees and uses the screen. Its way of working, with numbered elements and short batches of steps, was inspired by [Freefall](https://github.com/walidboulanouar/freefall); no code was taken from it. To run a second copy with its own data, set `SECONDO_HOME`.

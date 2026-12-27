@@ -40,6 +40,10 @@ export interface TaskManifest {
    * full: the user's real files, anywhere, and any command. screen: see the screen, and use the mouse and keyboard.
    */
   permissions: { tools: boolean; write: boolean; app: boolean; delegate: boolean; full: boolean; screen: boolean };
+  /** Secondo sent this itself, to go on after a limit. */
+  auto?: boolean;
+  /** Sent from a phone, or handed out by a run that was. Its full access also needs `config.remote.full`, at every step. */
+  phone?: boolean;
   /** Agents a lead may delegate to. */
   team: AgentId[];
   createdAt: number;
@@ -102,12 +106,17 @@ export interface ToolResult {
 /** Everything one agent can do on this Mac. Every tool call, from every agent, goes through here. */
 export interface Tools {
   list(): ToolDef[];
-  call(name: string, args: unknown): Promise<ToolResult>;
+  /** `sent` tells whether the result got to the agent, where that can go wrong. */
+  call(name: string, args: unknown, sent?: Promise<boolean>): Promise<ToolResult>;
+  /** A call that was turned down before it came here. It counts all the same, and a message for the agent goes along. */
+  refuse?(name: string, args: unknown, why: string): Promise<ToolResult>;
 }
 
 export interface Plan {
   summary: string;
   steps: string[];
+  /** The steps that are finished, counted from 0. */
+  done?: number[];
 }
 
 export interface TaskResult {
@@ -115,7 +124,8 @@ export interface TaskResult {
   summary: string;
   artifacts: DiffArtifact[];
   usage: Usage;
-  limit: { agent: AgentId; resetsAt: number | null } | null;
+  /** Set when a plan's limit stopped it. `resume`: it goes on by itself once that limit has reset. */
+  limit: { agent: AgentId; resetsAt: number | null; resume?: boolean } | null;
   timing: { queuedMs: number; firstTokenMs: number | null; totalMs: number };
   error: string | null;
 }
@@ -151,9 +161,9 @@ export interface Metric {
 }
 
 export type EventKind =
-  | 'queued' | 'started' | 'first_token' | 'plan' | 'message' | 'tool_start' | 'tool_end'
+  | 'queued' | 'started' | 'first_token' | 'plan' | 'step_done' | 'message' | 'tool_start' | 'tool_end'
   | 'delegated' | 'worktree' | 'ask' | 'answered' | 'screenshot' | 'artifact' | 'conflict' | 'applied' | 'discarded' | 'metric'
-  | 'retry' | 'note' | 'error' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
+  | 'told' | 'checked_in' | 'retry' | 'note' | 'error' | 'completed' | 'failed' | 'cancelled' | 'timed_out';
 
 export interface RunEvent {
   seq: number;
@@ -180,6 +190,8 @@ export type AdapterEvent =
   | { type: 'spent'; spent: Spent }
   | { type: 'retry'; attempt: number; reason: string }
   | { type: 'note'; text: string }
+  /** It waits for its turn on something, or no longer. That time is not its own. */
+  | { type: 'waiting'; on: boolean }
   | { type: 'final'; text: string };
 
 /** The tokens of one request to a model. */
@@ -216,6 +228,10 @@ export interface AgentLimits {
   /** Why there are none. */
   note: string | null;
   at: number;
+  /** Saved resets to use up. Null when not known or not applicable. */
+  resets: { count: number; list: { id: string; title: string | null; about: string | null; expiresAt: number | null }[] } | null;
+  /** When a used-up limit cleared early, or null. */
+  clearedAt: number | null;
 }
 
 export interface TaskHandle {
@@ -232,6 +248,8 @@ export interface AdapterContext {
   mcpUrl: string | null;
   /** Who it is and how to work here. Empty for a plain question. */
   instructions: string;
+  /** Opens each real message in a tool result, so that they can be told from the rest of it. */
+  marker?: string;
   /** Let the program behind the agent search the web by itself. Only Secondo's own search does this. */
   web?: boolean;
 }

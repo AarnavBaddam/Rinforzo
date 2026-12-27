@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { chat, isBusy, requestOptions, runtimeInfo, toMetric, type RuntimeInfo } from './adapters/local.ts';
-import { activeModel, type Models } from './models.ts';
+import { activeModel, type Lease, type Models } from './models.ts';
 import { asJson, clip, type Json } from './adapters/base.ts';
 import type { Config } from './config.ts';
 import type { Orchestrator } from './orchestrator.ts';
@@ -97,14 +97,16 @@ export class Bench {
 
   private async run(report: BenchReport, signal: AbortSignal): Promise<void> {
     let release: (() => void) | null = null;
+    let lease: Lease | null = null;
+    // Nothing else may run on this Mac meanwhile, or the numbers would tell of that too.
+    const seat = this.models.sit({ model: activeModel(this.config()), fresh: false, alone: true });
     const push = () => this.orch.broadcast({ type: 'bench', report });
     try {
       push();
-      // Take the local model's only turn, so no delegated task can skew the numbers.
       release = await this.orch.pools.acquire('local', signal);
       const { telemetry } = this.config();
-      const local = activeModel(this.config());
-      await this.models.ready(local, signal);
+      lease = await seat.hold(signal);
+      const local = { ...seat.model, url: lease.url };
       const info = await runtimeInfo(local.url, local.model);
       report.model = info.model;
       report.runtime = info.runtime;
@@ -182,6 +184,8 @@ export class Bench {
       report.state = signal.aborted ? 'cancelled' : 'failed';
       report.error = signal.aborted ? null : clip(error instanceof Error ? error.message : error, 300);
     } finally {
+      lease?.release();
+      seat.leave();
       release?.();
       this.store.saveBench(report.id, report.ts, report);
       push();

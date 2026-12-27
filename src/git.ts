@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,6 +51,22 @@ export async function collectDiff(worktree: string, base: string): Promise<{ pat
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+}
+
+/** Which files differ from `base` right now. Quick, and it takes no lock, so it can be asked while an agent works there. */
+export async function changedFiles(worktree: string, base: string): Promise<DiffArtifact['files']> {
+  const opts = { env: { GIT_OPTIONAL_LOCKS: '0' }, timeoutMs: 3000 };
+  const [stat, fresh] = await Promise.all([
+    git(worktree, ['diff', '--numstat', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', '-z', base], opts),
+    git(worktree, ['ls-files', '--others', '--exclude-standard', '-z'], opts),
+  ]);
+  const files = stat.split('\0').filter(Boolean).map((line) => { const [added, removed, ...path] = line.split('\t'); return { path: path.join('\t'), added: Number(added) || 0, removed: Number(removed) || 0 }; });
+  for (const [i, path] of fresh.split('\0').filter(Boolean).entries()) {
+    let added = 0;
+    try { const at = lstatSync(join(worktree, path)); if (i < 20 && at.isFile() && at.size < 1_000_000) added = readFileSync(join(worktree, path), 'utf8').replace(/\n$/, '').split('\n').length; } catch { /* gone again */ }
+    files.push({ path, added, removed: 0 });
+  }
+  return files;
 }
 
 /** Put a patch in the project's working files, all or nothing. It is left uncommitted. */

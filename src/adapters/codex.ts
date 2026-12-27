@@ -82,16 +82,24 @@ function ownTools(bin: string): Promise<string[]> {
 
 export async function* runCodex(o: { bin: string; model: string | null; effort: string | null; input: string; ctx: AdapterContext; name: string }): AsyncGenerator<AdapterEvent> {
   const { signal, mcpUrl, instructions, web } = o.ctx;
+  // Wait for everything before starting the process, so its lines are read from the first one:
+  // if it ends while a lookup is still outstanding, nobody would be reading yet and it would hang.
+  const [tools, key, models] = await Promise.all([
+    ownTools(o.bin),
+    codexKey(),
+    o.model ? Promise.resolve([]) : codexModels(o.bin),
+  ]);
   const args = [
     'exec', '--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules', '--no-subagents', '--web-search', web ? 'live' : 'disabled',
     // Its own sandbox stays shut as well, in case a new version brings a tool that is not on the list.
-    '--sandbox', 'read-only', '-c', 'approval_policy="never"', ...(await ownTools(o.bin)).flatMap((name) => ['--disable', name]),
+    '--sandbox', 'read-only', '-c', 'approval_policy="never"', ...tools.flatMap((name) => ['--disable', name]),
     ...(o.model ? ['--model', o.model] : []), ...(o.effort ? ['--effort', o.effort] : []),
     ...(mcpUrl ? ['-c', `mcp_servers.secondo.url=${JSON.stringify(mcpUrl)}`, '-c', 'mcp_servers.secondo.default_tools_approval_mode="approve"', '-c', `mcp_servers.secondo.tool_timeout_sec=${TOOL_WAIT_S}`] : []),
     '-',
   ];
-  const proc = spawnJson(o.bin, args, { cwd: emptyDir(), input: instructions ? `${instructions}\n\n# Task\n\n${o.input}` : o.input, signal, env: await codexKey() });
-  const parser = codexParser(o.model ?? (await codexModels(o.bin)).find((m) => m.standard)?.id);
+  if (signal.aborted) return; // spawnJson would also stop it at once (see proc.ts), but do not start it at all.
+  const parser = codexParser(o.model ?? models.find((m) => m.standard)?.id);
+  const proc = spawnJson(o.bin, args, { cwd: emptyDir(), input: instructions ? `${instructions}\n\n# Task\n\n${o.input}` : o.input, signal, env: key });
   for await (const line of proc.lines) yield* parser.read(line);
   const { code, stderr } = await proc.done;
   if (!parser.finished && !signal.aborted) throw new Error(`${o.name} exited (${code}) without an answer. ${clip(stderr, 300)}`.trim());

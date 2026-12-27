@@ -38,13 +38,14 @@ export function toolRunner(tools: Tools): (name: string, args: string) => Promis
   const patient = ['check_command', 'wait_for_tasks', 'screen_look', 'screen_do', 'browser_look'];
   let last = '';
   let times = 0;
+  const refuse = async (name: string, args: unknown, why: string) => tools.refuse?.(name, args, why) ?? { ok: false, text: why };
   return async (name, args) => {
     let parsed: unknown;
-    try { parsed = JSON.parse(args || '{}'); } catch { return { ok: false, text: 'The arguments were not valid JSON, so nothing was done. Send them again.' }; }
+    try { parsed = JSON.parse(args || '{}'); } catch { return refuse(name, {}, 'The arguments were not valid JSON, so nothing was done. Send them again.'); }
     const same = `${name} ${args}`;
     times = same === last ? times + 1 : 1;
     last = same;
-    if (times > 3 && !patient.includes(name)) return { ok: false, text: 'You have already made this exact call three times. Do something else, or give your final answer.' };
+    if (times > 3 && !patient.includes(name)) return refuse(name, parsed, 'You have already made this exact call three times. Do something else, or give your final answer.');
     return tools.call(name, parsed);
   };
 }

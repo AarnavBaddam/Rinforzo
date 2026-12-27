@@ -40,10 +40,13 @@ export function openMenu(button, fill, label) {
   };
   const controls = () => [...box.querySelectorAll('button:not(:disabled), input, select, a')];
   const draw = () => {
-    const at = controls().indexOf(document.activeElement);
+    if (!box.isConnected) return;
+    const was = document.activeElement;
+    const at = controls().indexOf(was);
     const { scrollTop } = box;
-    box.replaceChildren(...[fill({ close: () => box.hidePopover(), draw, memo })].flat(Infinity).filter(Boolean));
-    if (at >= 0) (controls()[at] ?? controls().at(-1))?.focus();
+    box.replaceChildren(...[fill({ close: () => box.hidePopover(), draw, memo, isOpen: () => box.isConnected })].flat(Infinity).filter(Boolean));
+    if (was && was !== document.body && box.contains(was)) was.focus();
+    else if (at >= 0) (controls()[at] ?? controls().at(-1))?.focus();
     box.scrollTop = scrollTop;
     place();
   };
@@ -82,13 +85,15 @@ export function openMenu(button, fill, label) {
   if (byKeys) (box.querySelector('[aria-checked=true]') ?? controls()[0])?.focus();
 }
 
+/** What a button that opens a menu listens to. A press on it while the menu is open closes that, and the click that follows should not open it again. */
+export function opens(open) {
+  let was = false;
+  return { onpointerdown: (e) => { was = e.currentTarget.getAttribute('aria-expanded') === 'true'; }, onclick: (e) => { if (was) { was = false; return; } open(e.currentTarget); } };
+}
+
 /** A small button that opens a menu. `key` names it, so that its menu finds it again after it was drawn anew. */
 export function pill(key, glyph, label, fill, name, tone = '') {
-  // A press on the button of an open menu closes it, and the click that follows should not open it again.
-  let was = false;
-  return h('button', { class: `pill ${tone}`, type: 'button', 'data-menu': key, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: name,
-    onpointerdown: (e) => { was = e.currentTarget.getAttribute('aria-expanded') === 'true'; },
-    onclick: (e) => { if (was) { was = false; return; } openMenu(e.currentTarget, fill, name); } }, glyph, h('span', {}, label), icon('down'));
+  return h('button', { class: `pill ${tone}`, type: 'button', 'data-menu': key, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: name, ...opens((button) => openMenu(button, fill, name)) }, glyph, h('span', {}, label), icon('down'));
 }
 
 export const choice = ({ on, title, about, tone = '', dot, onclick, many = false }) => h('button', { class: `choice ${tone}`, type: 'button', role: many ? 'checkbox' : 'radio', 'aria-checked': String(on), onclick },

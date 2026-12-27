@@ -9,6 +9,7 @@ import { connect, findServer, Refusal, type Client } from './client.ts';
 import type { Config, LocalModel } from './config.ts';
 import { findModel, type LocalStatus, type ModelView } from './models.ts';
 import type { Broadcast } from './orchestrator.ts';
+import type { RemoteStatus } from './remote.ts';
 import type { MacStatus } from './screen.ts';
 import { startServer, VERSION } from './server.ts';
 import type { Spread } from './stats.ts';
@@ -60,6 +61,7 @@ Setup
   secondo ui                      Open the dashboard
   secondo agents                  Check each agent is ready
   secondo mac                     See what agents may do on this Mac, and turn it on
+  secondo phone                   Whether your iPhone can connect, and which phones are paired
   secondo config [key] [value]    Read or change a setting, for example: config claude.model sonnet
   secondo secret openai           Use an OpenAI (or anthropic) API key instead of a plan (add --clear to remove it)
   secondo serve | stop            Run the server here, or stop the background one
@@ -133,13 +135,16 @@ function eventLine(e: RunEvent): string | null {
     case 'started': return dim('started');
     case 'first_token': return dim(`first output after ${secs(d.afterMs)}`);
     case 'plan': return `${bold('plan')} ${d.summary ?? ''}${(d.steps ?? []).map((s: string, i: number) => `\n${' '.repeat(23)}${i + 1}. ${s}`).join('')}`;
+    case 'step_done': return paint('green', `finished step ${d.step}${d.text ? `: ${d.text}` : ''}`);
     case 'message': return d.text ? String(d.text).split('\n')[0]! : null;
     case 'tool_start': return dim(`${d.name} ${d.detail ?? ''}`.trim());
     case 'tool_end': return d.ok ? null : dim(`that did not work${d.note ? `: ${d.note}` : ''}`);
     case 'delegated': return `asks ${who(d.to, 0)}${d.title ? `: ${d.title}` : ''}${d.full ? dim(' (full access)') : d.write ? dim(' (may change code)') : d.screen ? dim(' (your screen)') : d.app ? dim(' (app control)') : ''} ${dim(short(d.childId))}`;
     case 'worktree': return dim(`working in its own copy, on branch ${d.branch}`);
     case 'ask': return paint('yellow', d.text ? `${ASKS[d.kind as Ask['kind']]} ${d.text}${d.reason ? `\n${' '.repeat(25)}${d.reason}` : ''}\n${' '.repeat(25)}secondo reply ${d.id} ${d.kind === 'question' ? '"..."' : 'yes|no'}` : 'needed an answer from you');
-    case 'answered': return dim(d.kind === 'question' ? `you answered${d.text ? `: ${d.text}` : ''}` : d.allowed ? 'you allowed it' : 'you said no');
+    case 'told': return d.from === 'lead' ? `hears from its lead${d.text ? `: ${d.text}` : ''}` : `${bold('you said')}${d.text ? `: ${d.text}` : ' something that was not saved'}`;
+    case 'checked_in': return dim(`checked in on ${d.workers} ${d.workers === 1 ? 'worker' : 'workers'}${d.warnings ? `, ${d.warnings} ${d.warnings === 1 ? 'warning' : 'warnings'}` : ''}`);
+    case 'answered': return dim(d.kind === 'question' ? (d.allowed === false ? 'you left it to the agent' : `you answered${d.text ? `: ${d.text}` : ''}`) : d.allowed ? 'you allowed it' : 'you said no');
     case 'screenshot': return d.label?.startsWith('the screen') ? null : dim(`took a picture${d.label ? ` of ${d.label}` : ''} (see it in the dashboard)`);
     case 'discarded': return dim(d.live ? 'files put back as they were' : 'change discarded');
     case 'artifact': return `changed ${d.fileCount} ${d.fileCount === 1 ? 'file' : 'files'}${d.live ? ' in place' : ''} ${paint('green', `+${d.added}`)} ${paint('red', `-${d.removed}`)}  ${dim(`secondo diff ${short(e.taskId)}`)}`;
@@ -365,7 +370,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     if (!value?.items.length) return say('No messages are waiting.');
     for (const item of value.items) {
       const paused = value.paused[item.threadId];
-      say(`${dim(short(item.threadId))}  ${paused ? paint('yellow', `paused (${paused.reason})`) : dim('waiting')}  ${item.prompt.replace(/\\s+/g, ' ').slice(0, 120)}`);
+      say(`${dim(short(item.threadId))}  ${item.sending ? paint('cyan', 'arrives at its next step') : paused ? paint('yellow', `paused (${paused.reason})`) : dim('waiting')}  ${item.prompt.replace(/\\s+/g, ' ').slice(0, 120)}`);
       if (paused?.error) say(`  ${dim(paused.error)}`);
     }
   },
@@ -486,8 +491,9 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     if (!what) {
       if (flags.json) return json(status);
       const word: Record<ModelView['state'], string> = { ready: paint('green', 'loaded'.padEnd(9)), asleep: dim('asleep'.padEnd(9)), loading: paint('cyan', 'loading'.padEnd(9)), off: dim('off'.padEnd(9)) };
-      for (const m of status.models) say(`${m.active ? paint('green', '●') : ' '} ${bold(m.id.padEnd(12))}${word[m.state]}${m.name}  ${dim(m.url)}${m.error ? `\n${' '.repeat(23)}${paint('red', m.error)}` : ''}`);
-      return say(dim('\nSwitch with: secondo model <name>'));
+      for (const m of status.models) say(`${m.active ? paint('green', '●') : ' '} ${bold(m.id.padEnd(12))}${word[m.state]}${m.name}${m.copies > 1 ? ` (${m.copies} copies)` : ''}  ${dim(m.url)}${m.error ? `\n${' '.repeat(23)}${paint('red', m.error)}` : ''}`);
+      say(`\n${status.specs.chip ? `${status.specs.chip}. ` : ''}${status.why} ${status.running || 'None'} loaded now.`);
+      return say(dim(`Switch with: secondo model <name>${status.possible > 1 ? `\nChange how many at once with: secondo config local.parallel <1 to ${status.possible}, or 0 for automatic>` : ''}`));
     }
     if (what === 'add') {
       const [name, url] = rest;
@@ -527,6 +533,7 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     if (flags.json) return json(limits);
     for (const l of limits) {
       say(`${who(l.agent, 0)}${l.plan ? dim(`  ${l.plan}`) : ''}${l.windows.length ? '' : `  ${dim(l.note ?? '')}`}`);
+      if (l.agent === 'codex' && l.resets?.count) { const next = l.resets.list.find((c) => c.expiresAt); say(`  ${l.resets.count} saved reset${l.resets.count === 1 ? '' : 's'}${next ? `, next expires ${new Date(next.expiresAt!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}. Use them in the app on the Usage page.`); }
       for (const w of l.windows) {
         const left = Math.round((1 - w.used) * 100);
         const bar = Math.round(left / 100 * 24);
@@ -559,6 +566,15 @@ const commands: Record<string, (args: string[]) => Promise<void>> = {
     const agents = await (await connect()).get('/api/agents');
     if (flags.json) return json(agents);
     for (const a of AGENTS) say(`${agents[a].ok ? paint('green', 'ready') : paint('red', 'not ready')}`.padEnd(process.stdout.isTTY ? 20 : 11) + `${who(a)}${agents[a].detail}${agents[a].model ? dim(`  ${agents[a].model}`) : ''}`);
+  },
+  async phone() {
+    const remote = await (await connect()).get<RemoteStatus>('/api/remote');
+    if (flags.json) return json(remote);
+    say(remote.running ? `${paint('green', 'On')}, at ${remote.hosts.join(' and ')}, port ${remote.port}.` : remote.error ? `${paint('red', 'Not running.')} ${remote.error}` : `Off. Turn it on with: secondo config remote.enabled true`);
+    if (remote.enabled) say(dim(remote.away ? 'It has an address in a private network, so it also works away from home.' : 'It works on the same Wi-Fi. Away from home it needs a private network such as Tailscale.'));
+    say(`Phones may ${remote.full ? '' : 'not '}use full access.`);
+    say(remote.devices.length ? `\n${bold('Paired phones')}` : '\nNo phone is paired. Pair one in the app, in Settings under Phone.');
+    for (const d of remote.devices) say(`  ${d.name.padEnd(28)}${dim(`last seen ${new Date(d.lastSeen).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, paired ${new Date(d.added).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`)}`);
   },
   async config([key, ...rest]) {
     const client = await connect();

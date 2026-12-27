@@ -65,7 +65,8 @@ export interface ToolboxOptions {
   most: number;
   ask(request: Omit<Ask, 'id'>): Promise<Answer>;
   show(picture: Buffer, label: string): void;
-  report(kind: 'tool_start' | 'tool_end', data: Record<string, unknown>): void;
+  /** `call` is the whole call, to know it by when it is made again. */
+  report(kind: 'tool_start' | 'tool_end', data: Record<string, unknown>, call?: string): void;
   /** What a lead runs its team with. These report themselves. */
   team: { defs: ToolDef[]; call(name: string, args: Json): Promise<string> } | null;
 }
@@ -129,7 +130,7 @@ export class Toolbox implements Tools {
     const entry = this.entries.get(name);
     if (!entry) return { ok: false, text: `There is no tool called ${name}. You have: ${this.list().map((d) => d.name).join(', ')}.` };
     const id = `t${++this.calls}`;
-    this.o.report('tool_start', { id, name, detail: clip(entry.detail(a), 400) });
+    this.o.report('tool_start', { id, name, detail: clip(entry.detail(a), 400) }, `${name} ${JSON.stringify(a)}`);
     let result: ToolResult;
     let denied = false;
     try {
@@ -145,6 +146,17 @@ export class Toolbox implements Tools {
     }
     this.o.report('tool_end', { id, ok: result.ok, ...(result.note ? { note: result.note } : {}), ...(denied ? { denied } : {}), ...(name === 'run_command' || name === 'check_command' ? { output: result.text.slice(-6000) } : {}) });
     return { ...result, text: cut(result.text, this.o.most) };
+  }
+
+  async refuse(name: string, args: unknown, why: string): Promise<ToolResult> {
+    const a = asJson(args);
+    const entry = this.entries.get(name);
+    if (entry) {
+      const id = `t${++this.calls}`;
+      this.o.report('tool_start', { id, name, detail: clip(entry.detail(a), 400) }, `${name} ${JSON.stringify(a)}`);
+      this.o.report('tool_end', { id, ok: false, note: clip(why, 160) });
+    }
+    return { ok: false, text: why };
   }
 
   /** Ask the user before going further than an agent may on its own. */

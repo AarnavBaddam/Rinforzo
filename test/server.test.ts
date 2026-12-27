@@ -1,7 +1,7 @@
 import { cleanup, fakeModel, fakes, makeRepo, scratch } from './helpers.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -21,7 +21,7 @@ before(async () => {
   process.env.SECONDO_SCREEN = join(fakes, 'screen.mjs');
   writeFileSync(join(process.env.SECONDO_HOME!, 'config.json'), JSON.stringify({
     claude: { bin: join(fakes, 'claude.mjs'), model: 'fake' }, codex: { bin: join(fakes, 'codex.mjs'), model: 'fake' },
-    local: { active: 'tiny', models: [{ id: 'tiny', name: 'Tiny', url: model.url }] },
+    local: { active: 'tiny', models: [{ id: 'tiny', name: 'Tiny', url: model.url }] }, leadHelps: true,
   }));
   const { startServer } = await import('../src/server.ts');
   server = await startServer({ port: 0 });
@@ -129,14 +129,15 @@ test('delegation limits are enforced, whatever the lead asks', async () => {
     { agent: 'local', task: 'x', files: ['.env'] }, { agent: 'local', task: '' },
   ]) });
   const replies = JSON.parse(root.result!.summary).replies;
-  assert.ok(replies.every((r: any) => r.error));
-  for (const [i, why] of [/not on this team/, /not allowed code changes/, /does not exist|outside/, /secret/, /empty/].entries()) assert.match(replies[i].text, why);
+  assert.equal(replies[0].error, false, 'claude is on the team with leadHelps');
+  assert.ok(replies.slice(1).every((r: any) => r.error));
+  for (const [i, why] of [/not allowed code changes/, /does not exist|outside/, /secret/, /empty/].entries()) assert.match(replies[i + 1].text, why);
 });
 
 test('writers get separate worktrees, clashes are reported, and only the user applies or discards a change', async () => {
   const project = makeRepo('writers');
   const { tasks, events } = await run({ write: true, projectDir: project, prompt: lead([
-    { agent: 'codex', task: write('a.txt', 'one\nby codex\n'), write: true }, { agent: 'claude', task: write('a.txt', 'one\nby claude\n'), write: true }, { agent: 'local', task: write('c.txt'), write: true },
+    { agent: 'codex', task: write('a.txt', 'one\nby codex\n'), write: true, why: 'Local is busy with the third file.' }, { agent: 'claude', task: write('a.txt', 'one\nby claude\n'), write: true, why: 'Local is busy with the third file.' }, { agent: 'local', task: write('c.txt'), write: true },
   ]) });
   const writers = tasks.filter((t) => t.parentId);
   assert.ok(writers.every((t) => t.state === 'completed'), JSON.stringify(writers.map((t) => t.result?.error)));
@@ -199,7 +200,7 @@ test('the user is asked before an agent leaves the sandbox, and the wait does no
 test('cancelling a run stops everything under it quickly, commands included', async () => {
   const project = makeRepo('cancel');
   const root = await api.post<TaskView>('/api/runs', { write: true, projectDir: project, prompt: lead([
-    { agent: 'codex', task: 'HANG' }, { agent: 'codex', task: `HANG ${calls(['run_command', { command: 'sleep 62.41 & sleep 62.42', background: true }])}`, write: true }, { agent: 'claude', task: calls(['ask_user', { question: '?' }]), write: true },
+    { agent: 'codex', task: 'HANG' }, { agent: 'codex', task: `HANG ${calls(['run_command', { command: 'sleep 62.41 & sleep 62.42', background: true }])}`, write: true, why: 'Local is not on this team.' }, { agent: 'claude', task: calls(['ask_user', { question: '?' }]), write: true, why: 'Local is not on this team.' },
   ]) });
   const sleeping = () => execFileSync('/bin/sh', ['-c', 'pgrep -f "sleep 62[.]4[12]" | wc -l'], { encoding: 'utf8' }).trim();
   await until(() => sleeping() !== '0' && server.orch.children(root.id).some((c) => c.asks.length), 'the agents to get going');
@@ -506,6 +507,89 @@ test('a project whose folder was deleted can still be removed from the saved lis
   assert.ok(!config.projects.includes(gone));
 });
 
+
+test('the Git page works on projects from the list, and on no other folder', async () => {
+  const repo = makeRepo('git-page');
+  const at = (path: string, action = '') => `/api/git/${encodeURIComponent(path)}${action && `/${action}`}`;
+  await assert.rejects(api.get(at(repo)), /Open that folder in Git first./);
+  await assert.rejects(api.post(at(repo, 'branch'), { name: 'x' }), /Open that folder in Git first./);
+  await api.post('/api/projects', { path: repo });
+  assert.equal((await api.get<any>(at(repo))).branch, 'main');
+  assert.equal((await api.post<any>(at(repo, 'branch'), { name: 'from-the-page' })).branch, 'from-the-page');
+  await assert.rejects(api.post(at(repo, 'reset'), {}), /nothing at that address/);
+  await assert.rejects(fetch(`http://127.0.0.1:${server.port}${at(repo, 'push')}`, { method: 'POST' }).then(async (r) => { if (!r.ok) throw new Error(await r.text()); }), /x-secondo header/);
+});
+
+test('opening a folder that is no project puts it in gitFolders, and committing and pushing there works', async () => {
+  const repo = makeRepo('git-open');
+  const there = join(scratch, 'git-open.git');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', there]);
+  const at = (path: string, action = '') => `/api/git/${encodeURIComponent(path)}${action && `/${action}`}`;
+  const opened = await api.post<any>('/api/git', { path: repo });
+  assert.equal(opened.path, repo);
+  let config = await api.get<any>('/api/config');
+  assert.deepEqual(config.gitFolders, [repo]);
+  assert.ok(!config.projects.includes(repo), 'not in the sidebar');
+  writeFileSync(join(repo, 'new.txt'), 'new\n');
+  await api.post(at(repo, 'commit'), { message: 'new file' });
+  execFileSync('git', ['remote', 'add', 'origin', there], { cwd: repo });
+  await api.post(at(repo, 'push'), {});
+  assert.equal(execFileSync('git', ['log', '--format=%s', '-1'], { cwd: there, encoding: 'utf8' }).trim(), 'new file');
+  // A folder inside the repository opens its top folder.
+  mkdirSync(join(repo, 'sub'), { recursive: true });
+  assert.equal((await api.post<any>('/api/git', { path: join(repo, 'sub') })).path, repo);
+  // DELETE works when the folder is gone.
+  rmSync(repo, { recursive: true, force: true });
+  config = await api.call('DELETE', '/api/git', { path: repo });
+  assert.ok(!config.gitFolders.includes(repo));
+});
+
+test('the home folder and the private places are refused when opening in Git', async () => {
+  const fakeHome = join(scratch, 'fake-home');
+  mkdirSync(join(fakeHome, '.secondo'), { recursive: true });
+  mkdirSync(join(fakeHome, 'Library'), { recursive: true });
+  const old = process.env.HOME;
+  process.env.HOME = fakeHome;
+  try {
+    await assert.rejects(api.post('/api/git', { path: fakeHome }), /home folder/);
+    await assert.rejects(api.post('/api/git', { path: join(fakeHome, '.secondo') }), /private/);
+    await assert.rejects(api.post('/api/git', { path: join(fakeHome, 'Library') }), /private/);
+  } finally { process.env.HOME = old; }
+});
+
+test('a worktree inside Secondo\'s data folder is refused when opening in Git', async () => {
+  const worktree = join(process.env.SECONDO_HOME!, 'worktrees', 'some-copy');
+  mkdirSync(worktree, { recursive: true });
+  await assert.rejects(api.post('/api/git', { path: worktree }), /data folder/);
+});
+
+test('a conversation without a project lists the repositories its full-access agent changed', async () => {
+  await api.call('PATCH', '/api/config', { allow: { full: true } });
+  const one = makeRepo('thread-git-one');
+  const two = makeRepo('thread-git-two');
+  const { root } = await run({ mode: 'solo', agent: 'codex', full: true, prompt: calls(['write_file', { path: join(one, 'x.txt'), content: 'x\n' }], ['write_file', { path: join(two, 'y.txt'), content: 'y\n' }]) });
+  let listed = await api.get<any>(`/api/threads/${root.threadId}/git`);
+  assert.deepEqual(listed.repos.map((r: any) => [r.path, r.from]).sort(), [[one, 'files'], [two, 'files']].sort());
+  // A deleted file still leads to its repository.
+  rmSync(join(one, 'x.txt'));
+  listed = await api.get<any>(`/api/threads/${root.threadId}/git`);
+  assert.ok(listed.repos.some((r: any) => r.path === one));
+  const empty = await run({ mode: 'solo', agent: 'codex', prompt: 'hi' });
+  assert.deepEqual((await api.get<any>(`/api/threads/${empty.root.threadId}/git`)).repos, []);
+  await api.call('PATCH', '/api/config', { allow: { full: false } });
+});
+
+test('worksIn is true while a full-access agent changes files, and false after', async () => {
+  await api.call('PATCH', '/api/config', { allow: { full: true } });
+  const repo = makeRepo('works-in');
+  const { id } = await api.post<any>('/api/runs', { mode: 'solo', agent: 'codex', full: true, prompt: calls(['write_file', { path: join(repo, 'w.txt'), content: 'w\n' }], ['run_command', { command: 'sleep 2' }]) });
+  let seen = false;
+  for (let i = 0; i < 100 && !seen; i++) { seen = server.orch.worksIn(repo); if (!seen) await new Promise((r) => setTimeout(r, 50)); }
+  assert.ok(seen, 'worksIn during the run');
+  await server.orch.wait([id], 20_000);
+  assert.equal(server.orch.worksIn(repo), false);
+  await api.call('PATCH', '/api/config', { allow: { full: false } });
+});
 
 test('delegated effort follows explicit override, per-agent lead effort, then Settings default', async () => {
   await api.call('PATCH', '/api/config', { local: { effort: 'high' } });

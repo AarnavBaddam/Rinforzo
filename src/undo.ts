@@ -53,6 +53,11 @@ export class Ledger {
   private ready(): string { mkdirSync(this.dir, { recursive: true, mode: 0o700 }); return this.dir; }
 }
 
+/** The real paths a task changed, from its files.json. Never throws: no ledger, no files. */
+export function readUndoFiles(dir: string): string[] {
+  try { return (JSON.parse(readFileSync(join(dir, 'files.json'), 'utf8')) as [string, string][]).map(([path]) => path); } catch { return []; }
+}
+
 /** What an agent with full access changed, or null when nothing is left of it. */
 export async function readUndo(dir: string): Promise<{ patch: string; files: DiffArtifact['files'] } | null> {
   if (!existsSync(join(dir, 'files.json'))) return null;

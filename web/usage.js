@@ -3,6 +3,7 @@ import { leftOf, level, moment, percent, windowsOf } from './limits.js';
 import { SHORT } from './names.js';
 import { cents, loadSavings, savedBy, savedText, savingsPanel } from './savings.js';
 import { $, act, api, go, kept, state, ui } from './state.js';
+import { askCodexReset, claudeResetButton, claudeResetVisible, resetsLine } from './resets.js';
 
 /** How much of each plan is left, and what was used: by day, by AI and by model, in tokens and at API prices. */
 
@@ -39,7 +40,9 @@ const limitCard = (agent) => {
   return h('section', { class: `panel pad limit-card agent-${agent}` }, h('h3', { class: 'row' }, h('i', { class: 'swatch' }), PLAN[agent], h('span', { class: 'soft' }, l?.plan ?? state.agents?.[agent]?.plan ?? '')),
     windows.map((w) => h('div', { class: 'limit' }, h('div', { class: 'row' }, h('span', {}, w.label), h('b', { class: `${level(leftOf(w))}-text` }, `${percent(leftOf(w))} left`)), gauge(w, true),
       h('p', { title: w.resetsAt ? moment(w.resetsAt) : '' }, w.resetsAt ? `Resets in ${until(w.resetsAt)}, ${moment(w.resetsAt)}. ` : w.used > 0 ? 'When it resets is not known. ' : 'Nothing used since it reset. ', pace(w)))),
-    !windows.length && h('p', { class: 'soft' }, l ? l.note ?? 'No limits reported.' : h('span', { class: 'row' }, spinner(), 'Asking…')));
+    !windows.length && h('p', { class: 'soft' }, l ? l.note ?? 'No limits reported.' : h('span', { class: 'row' }, spinner(), 'Asking…')),
+    agent === 'codex' && resetsLine(l?.resets) && h('div', { class: 'row' }, h('span', { class: l?.resets?.count ? '' : 'soft' }, resetsLine(l.resets)), l?.resets?.count > 0 && h('button', { class: 'btn small', type: 'button', onclick: () => askCodexReset() }, 'Use a reset')),
+    agent === 'claude' && claudeResetVisible(l) && h('div', { class: 'row', style: { flexWrap: 'wrap' } }, h('p', { class: 'soft' }, 'Got a limit reset from Anthropic? Use it on claude.ai.'), claudeResetButton()));
 };
 export function paintLimits() { $('.limit-cards')?.replaceChildren(...['claude', 'codex'].map(limitCard)); }
 

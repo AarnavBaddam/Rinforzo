@@ -1,7 +1,7 @@
 import { agree, loadMac, screenReady } from './access.js';
 import { paintContext } from './context.js';
-import { AGENT, AGENTS, h, icon, trio } from './dom.js';
-import { limitOf, outOf, resetText } from './limits.js';
+import { AGENT, AGENTS, h, icon, trio, until } from './dom.js';
+import { limitOf, moment, outOf, resetText } from './limits.js';
 import { choice, openMenu, pill } from './menu.js';
 import { modelPicker, useModel } from './models.js';
 import { activeLocal, effortFor, effortName, effortsOf, modelFor, modelsOf, SHORT, standardModel } from './names.js';
@@ -10,6 +10,7 @@ import { canQueue, enqueue, paintQueue } from './queue.js';
 import { hasContent, isLong, moveWith, pastedBoxes, pastedIn, rememberPasted, takeApart, whole } from './paste.js';
 import { LIMITS } from './settings.js';
 import { $, act, api, folder, go, inApp, isOver, kept, part, rootOf, state, tell, toast, ui } from './state.js';
+import { resetButton } from './resets.js';
 
 const BLURB = { team: 'One of them leads: it plans, hands out work and combines the answers', claude: 'Strong at planning, code and review', codex: 'OpenAI’s agent. Strong at code and review', local: 'Private, on this Mac' };
 export const ACCESS = {
@@ -20,8 +21,11 @@ export const ACCESS = {
 };
 const usesLocal = (d) => d.agent === 'local' || (d.mode === 'team' && d.team.includes('local'));
 
+/** Whether the message box is shown past its usual five lines. */
+let expanded = false;
 /** The message box, for a new conversation or to go on with the open one. */
 export function composer() {
+  expanded = false;
   const d = state.draft;
   d.pasted ??= [];
   d.files ??= [];
@@ -29,6 +33,7 @@ export function composer() {
     rows: 1, 'aria-label': 'Message', placeholder: hintText(), value: d.prompt,
     oninput: () => { moveWith(d, d.prompt, area.value); d.prompt = area.value; earlier = null; fit(); paintPasted(); paintSend(); },
     onpaste: (e) => paste(e, area),
+    onscroll: () => paintOverflow(area),
     onpointerdown: () => { earlier = null; },
     onkeydown: (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); return; }
@@ -38,8 +43,11 @@ export function composer() {
     },
   });
   earlier = null;
+  const overflowNote = h('span', { class: 'overflow-note' });
+  const overflowButton = h('button', { type: 'button', class: 'overflow-btn', 'aria-expanded': 'false', onclick: () => { expanded = !expanded; overflowButton.setAttribute('aria-expanded', String(expanded)); fit(); area.focus({ preventScroll: true }); } });
+  const overflow = h('div', { class: 'overflow', hidden: true }, overflowNote, overflowButton);
   const box = h('div', { class: 'composer' }, h('div', { class: 'trouble' }), h('section', { class: 'queue', 'aria-label': 'Messages that wait' }),
-    h('div', { class: 'box' }, h('div', { class: 'pastes', role: 'list', 'aria-label': 'Attached' }), area, h('div', { class: 'bar' }, h('div', { class: 'segment who', role: 'radiogroup', 'aria-label': 'Who answers' }), h('div', { class: 'pills with' }), attachButton(), h('div', { class: 'send' }))),
+    h('div', { class: 'box' }, h('div', { class: 'pastes', role: 'list', 'aria-label': 'Attached' }), overflow, area, h('div', { class: 'bar' }, h('div', { class: 'segment who', role: 'radiogroup', 'aria-label': 'Who answers' }), h('div', { class: 'pills with' }), attachButton(), h('div', { class: 'send' }))),
     h('div', { class: 'pills under' }));
   box.addEventListener('mousedown', (e) => { if (['box', 'bar', 'pills with', 'pastes'].includes(e.target.className)) { e.preventDefault(); area.focus(); } });
   // A narrower box takes more lines, whether the window or a panel made it so.
@@ -49,12 +57,42 @@ export function composer() {
   queueMicrotask(() => { paintPills(); paintPasted(); paintSend(); paintQueue(); if (d.prompt) fit(); if (document.activeElement === document.body) area.focus(); });
   return box;
 }
-/** The box grows with what is in it. */
+/** The box grows with what is in it, up to five lines, or more when expanded. */
 function fit() {
   const area = $('.composer textarea');
   if (!area) return;
+  const style = getComputedStyle(area);
+  const line = parseFloat(style.lineHeight);
+  const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  const five = 5 * line + padding;
+  const cap = expanded ? Math.max(five, 0.45 * innerHeight) : five;
+  const scrollTop = area.scrollTop;
   area.style.height = 'auto';
-  area.style.height = `${area.scrollHeight}px`;
+  area.style.height = `${Math.min(area.scrollHeight, cap)}px`;
+  if (area.selectionStart === area.value.length && area.selectionEnd === area.value.length) area.scrollTop = area.scrollHeight;
+  else area.scrollTop = scrollTop;
+  paintOverflow(area);
+}
+/** Show how much of the text is above or below the part that fits. */
+function paintOverflow(area) {
+  const bar = area.closest('.box')?.querySelector('.overflow');
+  if (!bar) return;
+  const note = bar.querySelector('.overflow-note');
+  const button = bar.querySelector('.overflow-btn');
+  const style = getComputedStyle(area);
+  const line = parseFloat(style.lineHeight);
+  const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  const total = Math.round((area.scrollHeight - padding) / line);
+  const above = Math.round(area.scrollTop / line);
+  const visible = Math.floor((area.clientHeight - padding) / line);
+  const below = Math.max(total - above - visible, 0);
+  const hidden = total <= 5;
+  if (bar.hidden !== hidden) bar.hidden = hidden;
+  const text = expanded && visible >= total ? '' : above > 0 ? `${above} line${above === 1 ? '' : 's'} above` : `${below} line${below === 1 ? '' : 's'} below`;
+  if (note.textContent !== text) note.textContent = text;
+  const label = expanded ? 'Show less' : 'Show all';
+  if (button.textContent !== label) button.textContent = label;
+  if (button.getAttribute('aria-expanded') !== String(expanded)) button.setAttribute('aria-expanded', String(expanded));
 }
 
 // --- Pasted text, and messages from before ---
@@ -235,13 +273,15 @@ export function paintTrouble() {
   // A team does without a helper that is not there, but it should not go on asking for one.
   const benched = team ? d.team.filter((a) => a !== d.agent && a !== out?.agent).map((a) => outOf(a)).filter(Boolean) : [];
   const ways = out ? waysOn(out.agent) : [];
-  const text = out && (failed ? `${AGENT[out.agent].name} stopped at its plan’s limit.${resetText(out)} Your message can go to another AI.` : `${AGENT[out.agent].name} has used up its plan’s limit${out.label ? ` (${out.label.toLowerCase()})` : ''}.${resetText(out)}`);
-  part(box, JSON.stringify([text, ways, absent && state.agents[absent].detail, benched, last?.id, last?.state, d.agent, d.mode]), () => [
+  const alone = failed?.resume ? (failed.resetsAt ? ` It will continue automatically in about ${until(failed.resetsAt)}, at ${moment(failed.resetsAt)}.` : ' It will continue automatically once the limit resets.') : null;
+  const text = out && (failed ? `${AGENT[out.agent].name} stopped at its plan’s limit.${alone ?? resetText(out)} ${alone ? 'Or continue now with another AI.' : 'Your message can go to another AI.'}` : `${AGENT[out.agent].name} has used up its plan’s limit${out.label ? ` (${out.label.toLowerCase()})` : ''}.${resetText(out)}`);
+  part(box, JSON.stringify([text, ways, absent && state.agents[absent].detail, benched, last?.id, last?.state, last?.result?.limit?.resume, last?.contentKept, state.limits.map((l) => [l.agent, l.resets?.count, l.note]), d.agent, d.mode]), () => [
     out && h('div', { class: 'notice warn out-of' }, icon('warn'), h('div', {}, h('p', {}, text),
-      h('div', { class: 'row ways' }, ways.map((w) => h('button', { class: `btn small ${w.why ? 'unused' : ''}`, type: 'button', disabled: Boolean(w.why), title: w.why || (failed ? 'Sends the message that failed, in this conversation' : 'Switches the message box'), onclick: act(() => goOn(w, out.agent, failed && last)) },
-        h('i', { class: `swatch agent-${w.agent}` }), `Continue with ${w.name}`))))),
+      h('div', { class: 'row ways' }, out && resetButton(out.agent, failed && last), ways.map((w) => h('button', { class: `btn small ${w.why ? 'unused' : ''}`, type: 'button', disabled: Boolean(w.why), title: w.why || (failed ? 'Sends the message that failed, in this conversation' : 'Switches the message box'), onclick: act(() => goOn(w, out.agent, failed && last)) },
+        h('i', { class: `swatch agent-${w.agent}` }), `Continue with ${w.name}`)),
+        failed && last.contentKept && h('button', { class: 'btn small ghost', type: 'button', onclick: act(() => api('POST', `/api/tasks/${last.id}/resume`, { on: !failed.resume })) }, failed.resume ? 'Don’t continue automatically' : 'Continue automatically after the reset')))),
     absent && h('div', { class: 'notice warn' }, icon('warn'), h('span', {}, state.agents[absent].detail), h('button', { class: 'btn small', onclick: () => go(absent === 'local' ? '#/settings/models' : '#/settings/agents') }, 'Set up')),
-    benched.map((l) => h('div', { class: 'notice warn' }, icon('warn'), h('span', {}, `${AGENT[l.agent].name} is on the team, but has used up its plan’s limit.${resetText(l)}`), h('button', { class: 'btn small', onclick: () => { d.team = d.team.filter((a) => a !== l.agent); paintPills(); } }, `Leave ${SHORT[l.agent]} out`))),
+    benched.map((l) => h('div', { class: 'notice warn' }, icon('warn'), h('span', {}, `${AGENT[l.agent].name} is on the team, but has used up its plan’s limit.${resetText(l)}`), resetButton(l.agent), h('button', { class: 'btn small', onclick: () => { d.team = d.team.filter((a) => a !== l.agent); paintPills(); } }, `Leave ${SHORT[l.agent]} out`))),
   ]);
 }
 /** Everyone who could take over, with the reason when one cannot. */
@@ -313,6 +353,7 @@ const remember = (d) => kept('draft', JSON.stringify({ mode: d.mode, agent: d.ag
 /** Show what is left in the box once a message is on its way. */
 function emptied(d) {
   if (d !== state.draft) return;
+  expanded = false;
   const area = $('.composer textarea');
   if (area) { if (area.value !== d.prompt) area.value = d.prompt; fit(); area.focus(); }
   paintPasted();
@@ -385,16 +426,20 @@ function teamMenu(menu) {
     const as = asMember(a, d);
     const usual = usualEffort(a);
     const model = modelFor(a, as)?.name;
+    const helps = leads && (a === 'claude' || a === 'codex');
+    const onlyLead = helps && !d.team.some((x) => x !== a);
     return h('div', { class: `member agent-${a} ${(on || leads) && !gone ? '' : 'unused'}`, title: gone ? `Not ready. ${state.agents[a].detail}` : '' }, h('i', { class: 'swatch' }),
-      h('div', {}, h('b', {}, AGENT[a].name), h('small', {}, gone ? 'Not ready' : leads ? (on ? 'Leads and helps' : 'Only leads') : on ? model ?? 'On the team' : 'Not on the team')),
+      h('div', {}, h('b', {}, AGENT[a].name), h('small', {}, gone ? 'Not ready' : helps ? (state.config.leadHelps || onlyLead ? 'Leads, and a second one works' : 'Only leads') : leads ? (on ? 'Leads and helps' : 'Only leads') : on ? model ?? 'On the team' : 'Not on the team')),
       // Changed in place: the row already shows what was picked, so nothing is drawn again and nothing moves.
       h('select', { 'aria-label': `Effort for ${AGENT[a].name}`, title: `How hard ${model ?? AGENT[a].spoken} thinks`, disabled: !(on || leads), onchange: (e) => setEffort(d, a, e.target.value || null) },
         h('option', { value: '', selected: !effortFor(a, as) }, usual ? `Default (${effortName(usual).toLowerCase()})` : 'Default'), effortsOf(a, as).map((level) => h('option', { value: level, selected: effortFor(a, as) === level }, effortName(level)))),
-      h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': `${AGENT[a].name} on the team`, title: on ? 'On the team' : 'Not on the team', onchange: () => set({ team: on ? d.team.filter((x) => x !== a) : AGENTS.filter((x) => x === a || d.team.includes(x)) }) })));
+      h('label', { class: 'switch' }, helps
+        ? h('input', { type: 'checkbox', role: 'switch', checked: state.config.leadHelps, 'aria-label': `${AGENT[a].name} also works as a second agent`, title: `${AGENT[a].name} also works as a second agent`, onchange: async (e) => { try { state.config = await api('PATCH', '/api/config', { leadHelps: e.target.checked }); } catch (error) { toast(error.message, true); } paintPills(); menu.draw(); } })
+        : h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': `${AGENT[a].name} on the team`, title: on ? 'On the team' : 'Not on the team', onchange: () => set({ team: on ? d.team.filter((x) => x !== a) : AGENTS.filter((x) => x === a || d.team.includes(x)) }) })));
   };
   return [
     h('div', { class: 'menu-part first' },
-      h('label', { class: 'menu-row' }, 'Led by', h('select', { onchange: (e) => { menu.memo.more = undefined; set({ agent: e.target.value }); } }, AGENTS.map((a) => h('option', { value: a, selected: d.agent === a }, AGENT[a].name)))),
+      h('label', { class: 'menu-row' }, 'Led by', h('select', { onchange: (e) => { menu.memo.more = undefined; const next = e.target.value; set(next !== d.agent && !d.team.includes(d.agent) ? { agent: next, team: AGENTS.filter((x) => x === d.agent || d.team.includes(x)) } : { agent: next }); } }, AGENTS.map((a) => h('option', { value: a, selected: d.agent === a }, AGENT[a].name)))),
       h('div', { class: 'menu-title' }, 'The team, and how hard each one thinks'),
       h('div', { class: 'team-list' }, AGENTS.map(member))),
     d.agent !== 'local' && [h('div', { class: 'menu-title' }, `Model for ${AGENT[d.agent].name}, as the lead`), modelChoices(d.agent, d, (id) => set({ models: { ...d.models, [d.agent]: id } }), menu)],

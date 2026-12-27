@@ -2,6 +2,7 @@ import { closeSync, constants, existsSync, lstatSync, openSync, readSync, realpa
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, matchesGlob, relative, resolve, sep } from 'node:path';
+import { dataDir } from './config.ts';
 import { git } from './git.ts';
 
 /** Files whose contents never reach an agent, whatever it asks for. */
@@ -14,12 +15,22 @@ export class ManifestError extends Error {}
 
 export const isSecret = (rel: string): boolean => SECRET_DIR.test(rel) || (SECRET_FILE.test(basename(rel)) && !TEMPLATE.test(basename(rel)));
 export const within = (root: string, path: string) => path === root || path.startsWith(root === sep ? sep : root + sep);
-export const privatePath = (path: string, homePath = homedir()) => {
-  const normalized = resolve(path).replace(/\\/g, '/').toLowerCase();
-  const home = resolve(homePath).replace(/\\/g, '/').toLowerCase().replace(/\/$/, '');
-  return normalized === `${home}/.secondo` || normalized.startsWith(`${home}/.secondo/`)
-    || normalized === `${home}/library` || normalized.startsWith(`${home}/library/`);
-};
+/** Inside Secondo's data folder, but the agents' own: their copies of a project, and what their commands put in TMPDIR. */
+const AGENTS_OWN = ['worktrees', 'tmp'];
+/** Disks here do not tell capitals from small letters. */
+const folded = (path: string) => resolve(path).toLowerCase();
+const linked = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+/**
+ * Data no agent may read: what Secondo keeps, both in the usual place and where SECONDO_HOME puts it, and the Library, which
+ * holds other apps' data.
+ */
+export function privatePath(path: string, home = homedir()): boolean {
+  const at = folded(path);
+  const inside = (folder: string) => within(folder, at);
+  if (inside(folded(join(home, 'Library')))) return true;
+  const kept = [join(home, '.secondo'), dataDir()].flatMap((folder) => [folder, linked(folder)]).map(folded);
+  return kept.some((folder) => inside(folder) && !AGENTS_OWN.some((name) => inside(join(folder, name))));
+}
 
 /** Check a path is something inside the project, following links. Returns its real path. */
 export function safePath(root: string, name: string): string {

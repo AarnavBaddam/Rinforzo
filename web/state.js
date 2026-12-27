@@ -16,6 +16,8 @@ export const state = {
   savings: null,
   /** Messages that wait their turn. Null when this server cannot queue any (queue.js). */
   queue: null,
+  /** The connection for phones, and which are paired. Null until its page asks for it. */
+  remote: null,
 };
 
 /** The look follows the Mac, unless the user picked one. */

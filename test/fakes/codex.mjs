@@ -5,11 +5,29 @@ const args = process.argv.slice(2);
 if (args[0] === 'login') { console.log('Logged in using ChatGPT'); process.exit(0); }
 if (args[0] === 'features') { console.log('apps  stable  true\nshell_tool  stable  true'); process.exit(0); }
 if (args[0] === 'app-server') {
-  const answers = {
-    initialize: {}, 'model/list': { data: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna', isDefault: true }, { id: 'old', displayName: 'Old', hidden: true }] },
-    'account/rateLimits/read': { rateLimits: { primary: { usedPercent: 24, windowDurationMins: 43200, resetsAt: 1799871620 }, secondary: null, planType: 'go' } },
-  };
-  for await (const line of (await import('node:readline')).createInterface({ input: process.stdin })) { const { id, method } = JSON.parse(line); if (id !== undefined) console.log(JSON.stringify({ id, result: answers[method] })); }
+  const fs = await import('node:fs');
+  // Driven by CODEX_FAKE_STATE (JSON file). Without it, the answers below stay as they were.
+  const stateFile = process.env.CODEX_FAKE_STATE;
+  const load = () => { try { return stateFile ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {}; } catch { return {}; } };
+  const save = (s) => { if (stateFile) fs.writeFileSync(stateFile, JSON.stringify(s)); };
+  const rateLimits = (s) => ({ rateLimits: { primary: { usedPercent: s.usedPercent ?? 24, windowDurationMins: 43200, resetsAt: s.resetsAt ?? 1799871620 }, secondary: null, planType: 'go' }, ...(s.rateLimitResetCredits !== undefined ? { rateLimitResetCredits: s.rateLimitResetCredits } : {}) });
+  for await (const line of (await import('node:readline')).createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line);
+    if (id === undefined) continue;
+    const s = load();
+    if (method === 'account/rateLimits/read') { console.log(JSON.stringify({ id, result: rateLimits(s) })); continue; }
+    if (method === 'account/rateLimitResetCredit/consume') {
+      const calls = [...(s.calls ?? []), { method, params }];
+      if (s.hang) { s.calls = calls; save(s); await new Promise(() => {}); } // never answers: the timeout path
+      if (s.unknown) { console.log(JSON.stringify({ id, error: { code: -32601, message: 'unknown variant `account/rateLimitResetCredit/consume`' } })); continue; }
+      if (s.usedPercent === 100 && (s.outcome === 'reset' || s.outcome === 'alreadyRedeemed')) s.usedPercent = 0; // the limit clears
+      if (s.rateLimitResetCredits) { s.rateLimitResetCredits = { ...s.rateLimitResetCredits, availableCount: Math.max(0, s.rateLimitResetCredits.availableCount - 1), credits: (s.rateLimitResetCredits.credits ?? []).slice(1) }; }
+      s.calls = calls; save(s);
+      console.log(JSON.stringify({ id, result: { outcome: s.outcome ?? 'reset' } })); continue;
+    }
+    const answers = { initialize: {}, 'model/list': { data: [{ id: 'gpt-6-luna', displayName: 'GPT-6-Luna', isDefault: true }, { id: 'old', displayName: 'Old', hidden: true }] } };
+    console.log(JSON.stringify({ id, result: answers[method] }));
+  }
   process.exit(0);
 }
 let input = '';

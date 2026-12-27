@@ -1,6 +1,7 @@
 import { agree, macHint, macRow, staleMac } from './access.js';
-import { AGENT, h, icon } from './dom.js';
-import { modelPicker, modelsPanel } from './models.js';
+import { AGENT, AGENTS, h, icon } from './dom.js';
+import { atOncePanel, modelPicker, modelsPanel } from './models.js';
+import { phonePage } from './phone.js';
 import { act, api, go, kept, state, theme, toast, ui } from './state.js';
 
 export const LIMITS = {
@@ -8,7 +9,7 @@ export const LIMITS = {
   ask: 'Agents ask you before every command.',
   off: 'Agents cannot run commands.',
 };
-const PARTS = { general: ['General', 'gear'], agents: ['Agents', 'people'], models: ['Local models', 'chip'], rules: ['Permissions', 'lock'], privacy: ['Usage and privacy', 'chart'] };
+const PARTS = { general: ['General', 'gear'], agents: ['Agents', 'people'], models: ['Local models', 'chip'], rules: ['Permissions', 'lock'], phone: ['Phone', 'phone'], privacy: ['Usage and privacy', 'chart'] };
 
 const patch = (path, value) => act(async () => {
   state.config = await api('PATCH', '/api/config', path.split('.').reduceRight((v, k) => ({ [k]: v }), value));
@@ -19,8 +20,9 @@ const text = (path, value, placeholder) => h('input', { type: 'text', value: val
 const pick = (path, value, options, label = path) => h('select', { 'aria-label': label, onchange: (e) => patch(path, e.target.value || null) }, options.map(([v, l]) => h('option', { value: v, selected: v === (value ?? '') }, l)));
 const number = (path, value, min, max, label = path) => h('input', { type: 'number', value, min, max, 'aria-label': label, onchange: (e) => patch(path, Number(e.target.value)) });
 const toggle = (path, value, label) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: value, 'aria-label': label, onchange: (e) => patch(path, e.target.checked) }));
-const item = (title, about, control, badge) => h('div', { class: 'item' }, h('div', {}, h('b', {}, title, badge), h('p', {}, about)), h('div', { class: 'control' }, control));
-const group = (title, about, ...items) => h('section', {}, h('h2', {}, title), about && h('p', { class: 'hint', style: { margin: '-6px 0 10px' } }, about), h('div', { class: 'panel' }, items));
+const segment = (path, value, options, label) => h('div', { class: 'segment', role: 'radiogroup', 'aria-label': label }, options.map(([v, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === value), onclick: () => { if (v !== value) void patch(path, v); } }, l)));
+export const item = (title, about, control, badge) => h('div', { class: 'item' }, h('div', {}, h('b', {}, title, badge), h('p', {}, about)), h('div', { class: 'control' }, control));
+export const group = (title, about, ...items) => h('section', {}, h('h2', {}, title), about && h('p', { class: 'hint', style: { margin: '-6px 0 10px' } }, about), h('div', { class: 'panel' }, items));
 
 /** Which model an agent uses unless told otherwise: one from its own list, or any other by name. */
 function modelChoice(a) {
@@ -49,22 +51,33 @@ const allow = (what, label) => h('label', { class: 'switch' }, h('input', { type
   ui.main();
 } }));
 
+const SHARE = {
+  less: 'Only gets what the others cannot do well enough.',
+  normal: 'Gets its part, and what the others find too hard.',
+  more: 'Gets work first, and the lead keeps it busy the whole time.',
+};
 const PAGE = {
   general: (c) => {
     const now = kept('theme') ?? 'system';
     return [
       group('Look', null, item('Theme', 'System follows your Mac.', h('div', { class: 'segment', role: 'radiogroup', 'aria-label': 'Theme' }, [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([key, name]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(now === key), onclick: () => { theme(key); ui.main(); } }, name))))),
       group('Time limits', 'An agent that takes longer is stopped. What it did until then is kept.', item('Time per run', 'For one message and everything the agents do for it, in minutes.', number('runTimeoutMin', c.runTimeoutMin, 1, 720, 'Time per run')), item('Time per delegated task', 'For one piece of work the lead hands out, in minutes.', number('taskTimeoutMin', c.taskTimeoutMin, 1, 240, 'Time per delegated task'))),
+      group('Plan limits', null, item('Continue automatically after a limit', 'When a 5-hour or weekly limit stops a message, Secondo picks it up again once the limit resets. Secondo has to be open and the Mac awake.', toggle('autoContinue', c.autoContinue, 'Continue automatically after a limit'))),
       group('Secondo', null, item(`Version ${state.version}`, 'Setup shows which AIs are ready and helps with the others.', h('button', { class: 'btn', onclick: () => go('#/welcome') }, 'Open setup'))),
     ];
   },
   agents: (c) => [
     group('Agents', 'Pick another model for one conversation in the message box.', agentItem('claude', modelChoice('claude')), agentItem('codex', modelChoice('codex')), agentItem('local', state.local && modelPicker(false))),
+    group('Who does the work', 'When a team works on something. The lead plans, hands out the work and checks it, and never writes code itself.', AGENTS.map((a) =>
+      h('div', { class: `item agent-${a}` }, h('div', {}, h('b', {}, h('i', { class: 'swatch' }), AGENT[a].name), h('p', {}, SHARE[c.workload[a]])), h('div', { class: 'control' }, segment(`workload.${a}`, c.workload[a], [['less', 'Less'], ['normal', 'Normal'], ['more', 'More']], `Share of the work for ${AGENT[a].name}`)))),
+      item('Let the lead hire a second one of itself', 'Off: when Claude leads, no second Claude works under it, so less of your plan is used. The same goes for Codex. If nobody else is on the team, it is still used.', toggle('leadHelps', c.leadHelps, 'Let the lead hire a second one of itself'))),
+    group('Checking on workers', null, item('Check in every', 'In minutes. At least this often, the lead gets to see what each worker is really doing, and puts right one that goes wrong.', number('checkEveryMin', c.checkEveryMin, 1, 30, 'Minutes between check-ins'))),
     group('API keys', 'Optional. With a key, that AI is billed by use instead of through your plan. Keys are kept in your Mac’s Keychain.',
       keyItem('anthropic', 'Anthropic', 'For Claude.', c.hasAnthropicKey, 'Uses your Claude plan'), keyItem('openai', 'OpenAI', 'For Codex.', c.hasOpenaiKey, 'Uses your ChatGPT plan')),
   ],
   models: (c) => [
-    h('section', {}, h('h2', {}, 'Local models'), h('p', { class: 'hint', style: { margin: '-6px 0 10px' } }, 'One is in use at a time. Switching loads the new one and frees the memory of the last.'), modelsPanel()),
+    h('section', {}, h('h2', {}, 'Local models'), h('p', { class: 'hint', style: { margin: '-6px 0 10px' } }, (state.local?.most ?? 1) > 1 ? 'Tasks use the one you pick here, unless they name another. The others stay loaded as long as there is room.' : 'One is in use at a time. Switching loads the new one and frees the memory of the last.'), modelsPanel()),
+    h('section', {}, h('h2', {}, 'This Mac'), atOncePanel()),
     group('How they run', null,
       item('Thinking', 'Lets the local model reason before it answers. Slower, sometimes better. Some models, such as Muse Glimmer, always reason a little.', toggle('local.thinking', c.local.thinking, 'Local model thinking')),
       item('Free memory when unused', 'After this many minutes without work, a model Secondo started is unloaded. It loads again when needed. 0 keeps it loaded.', number('local.idleMin', c.local.idleMin, 0, 720, 'Free memory when unused'))),
@@ -81,6 +94,7 @@ const PAGE = {
       item('Commands', `${LIMITS[c.commands]} This applies when you allow code changes or app control. With full access they run without limits, unless you pick Ask every time or Off.`, pick('commands', c.commands, [['sandboxed', 'Sandboxed'], ['ask', 'Ask every time'], ['off', 'Off']], 'Commands')),
       item('Show the browser', 'Lets you watch agents use the browser. When off, it works out of sight.', toggle('browser.show', c.browser.show, 'Show the browser'))),
   ],
+  phone: phonePage,
   privacy: (c) => [
     group('Usage', null, item('Count tokens from Claude Code and Codex', 'Adds what you use outside Secondo to the Usage page. It keeps counts from their logs on this Mac, no text, and sends nothing anywhere. Turning it off deletes those counts.', toggle('countHistory', c.countHistory, 'Count tokens from Claude Code and Codex'))),
     group('Privacy', null, item('Save prompts and answers', `Off: only timings and task states are kept, and text is gone after a restart. Records are deleted after ${c.retentionDays} days.`, toggle('saveContent', c.saveContent, 'Save prompts and answers'))),

@@ -29,7 +29,7 @@ export function gotLocal(local) {
   // Only news about the model just asked for is worth interrupting for.
   if (before?.state === 'loading' && now?.id === before.id && now.state !== 'loading') { if (now.error) toast(now.error, true); else toast(`${now.name} is ready.`); }
   for (const el of document.querySelectorAll('.model-pick')) el.replaceWith(modelPicker(el.dataset.label === 'yes'));
-  if (state.view.name === 'settings') $('#models')?.replaceWith(modelsPanel());
+  if (state.view.name === 'settings') { $('#models')?.replaceWith(modelsPanel()); $('#at-once')?.replaceWith(atOncePanel()); }
   if (state.view.name === 'speed') ui.main();
   ui.pills();
   if (now?.state !== before?.state || now?.id !== before?.id) ui.loadAgents();
@@ -40,6 +40,21 @@ export function modelPicker(label) {
   return h('div', { class: `model-pick is-${now?.state} ${now && unreachable(now) ? 'gone' : ''}`, 'data-label': label ? 'yes' : 'no' }, h('i', { class: 'light' }),
     h('select', { 'aria-label': 'Local model', title: now ? `${now.name}: ${MODEL_STATE[now.state]}` : '', onchange: (e) => useModel(e.target.value) }, models.map((m) => h('option', { value: m.id, selected: m.active }, unreachable(m) ? `${m.name} (not running)` : m.name))),
     label && h('span', { class: 'hint' }, now ? { ready: 'Loaded and ready.', asleep: 'Asleep. Loads when a task needs it.', loading: 'Loading…', off: now.start ? 'Not loaded. Loads when a task needs it.' : 'Not running. Start its server yourself.' }[now.state] : ''));
+}
+
+/** What this Mac has, how many models it runs at once and why, and the user's say in it. */
+export function atOncePanel() {
+  const { local } = state;
+  if (!local?.specs) return h('div', { class: 'panel', id: 'at-once' });
+  const { specs, most, possible, atOnce, why, running } = local;
+  const wish = Math.min(state.config.local.parallel, possible);
+  const change = act(async () => { state.config = await api('PATCH', '/api/config', { local: { parallel: Number($('#at-once select').value) } }); gotLocal(await api('GET', '/api/local')); toast('Saved.'); });
+  const row = (title, tag, about, control) => h('div', { class: 'item' }, h('div', {}, h('b', {}, title, tag), h('p', {}, about)), h('div', { class: 'control' }, control));
+  return h('div', { class: 'panel', id: 'at-once' },
+    row([specs.chip, `${Math.round(specs.totalBytes / 1024 ** 3)} GB of memory`].filter(Boolean).join(', '), h('span', { class: `tag ${running ? 'good' : 'soft'}` }, running ? `${running} loaded now` : 'None loaded now'), why),
+    row('Models at once', null, ['Automatic goes by the memory of this Mac and the size of your models. Other local jobs wait their turn.',
+      atOnce < most && ` With the models on your list it comes to ${atOnce}. To run one of them more than once, its start command has to name the port of its address.`],
+    h('select', { 'aria-label': 'Models at once', onchange: change }, Array.from({ length: possible + 1 }, (_, n) => h('option', { value: n, selected: n === wish }, n ? String(n) : `Automatic (${possible})`)))));
 }
 
 let editing = null;
@@ -55,7 +70,7 @@ export function modelsPanel() {
   const redraw = () => $('#models')?.replaceWith(modelsPanel());
   const row = (m) => (editing === m.id ? modelForm(m) : h('div', { class: `model-row is-${m.state} ${unreachable(m) ? 'unused' : ''}` },
     h('i', { class: 'light' }),
-    h('div', {}, h('b', {}, m.name, h('span', { class: `tag ${m.state === 'ready' ? 'good' : 'soft'}` }, MODEL_STATE[m.state])),
+    h('div', {}, h('b', {}, m.name, h('span', { class: `tag ${m.state === 'ready' ? 'good' : 'soft'}` }, m.copies > 1 ? `${MODEL_STATE.ready}, ${m.copies} copies` : MODEL_STATE[m.state])),
       h('p', {}, m.url, m.runtime ? `, ${m.runtime}` : '', m.start ? [', starts with ', h('code', {}, m.start)] : ', you start it yourself'),
       m.error && h('p', { class: 'bad' }, m.error)),
     h('div', { class: 'row' },

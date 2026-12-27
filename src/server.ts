@@ -1,28 +1,33 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { asJson, type Json } from './adapters/base.ts';
 import { claudeAdapter } from './adapters/claude.ts';
 import { codexAdapter } from './adapters/codex.ts';
 import { hardware, localAdapter } from './adapters/local.ts';
 import { Bench, type PromptSize } from './bench.ts';
 import { AGENT_BROWSER } from './browser.ts';
+import type { Specs } from './capacity.ts';
+import { homedir } from 'node:os';
 import { dataDir, getSecret, loadConfig, saveConfig, setSecret, type Config, type SecretName } from './config.ts';
+import { holdsHome, privatePath, within } from './files.ts';
 import { Limits } from './limits.ts';
 import { handleRpc } from './mcp.ts';
 import { InTheWay, Models } from './models.ts';
 import { checkProject, Orchestrator, type RunRequest } from './orchestrator.ts';
 import { capture, killAll } from './proc.ts';
+import { Remote } from './remote.ts';
+import { GIT_ACTIONS, repoDo, repoRoot, repoSummary, repoView } from './repo.ts';
 import { macStatus, requestPermission, type MacPermission } from './screen.ts';
 import { findModels, findProjects, OPEN, SETUP, setUp } from './setup.ts';
 import { Store } from './store.ts';
-import { AGENTS, TERMINAL, type AgentId } from './types.ts';
-import { pruneUndo } from './undo.ts';
+import { AGENTS, TERMINAL, type AgentId, type Health, type TaskView } from './types.ts';
+import { pruneUndo, readUndoFiles, undoDir } from './undo.ts';
 import { Meter } from './usage.ts';
 import { pruneWorktrees } from './worktree.ts';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.10.0';
 const WEB = join(import.meta.dirname, '../web');
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 export const serverFile = () => join(dataDir(), 'server.json');
@@ -30,6 +35,14 @@ export const serverFile = () => join(dataDir(), 'server.json');
 class HttpFailure extends Error {
   status: number;
   constructor(status: number, text: string) { super(text); this.status = status; }
+}
+
+/** Run `fn` over `items`, at most `limit` at once, keeping their order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]!); } }));
+  return out;
 }
 
 async function readBody(req: IncomingMessage): Promise<Json> {
@@ -46,9 +59,11 @@ async function readBody(req: IncomingMessage): Promise<Json> {
 
 export interface Running { port: number; orch: Orchestrator; close(): Promise<void> }
 
-export async function startServer(o: { port?: number } = {}): Promise<Running> {
+export async function startServer(o: { port?: number; /** Another Mac than this one, for tests. */ specs?: () => Promise<Specs> } = {}): Promise<Running> {
   let config: Config = loadConfig();
   const get = () => config;
+  /** Every change of the settings goes through here, so that a phone hears of it too. */
+  const save = (patch: unknown): void => { config = saveConfig(config, patch); remote.news(); };
   const store = new Store();
   store.prune(config.retentionDays);
   // Their tasks have aged out of the record, or never made it there.
@@ -56,15 +71,15 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
   pruneUndo((id) => store.find(id) !== null);
   rmSync(join(dataDir(), 'tmp'), { recursive: true, force: true });
   const models: Models = new Models({
-    config: get, activate: (id) => { config = saveConfig(config, { local: { active: id } }); }, working: () => orch.pools.inUse('local'),
-    changed: () => void models.status().then((local) => orch.broadcast({ type: 'local', local })),
+    config: get, specs: o.specs, activate: (id) => save({ local: { active: id } }), working: () => orch.pools.inUse('local'),
+    changed: () => { orch.pools.look(); void models.status().then((local) => orch.broadcast({ type: 'local', local })); },
   });
   const adapters = { claude: claudeAdapter(get), codex: codexAdapter(get), local: localAdapter(get, models) };
   const limits: Limits = new Limits({ config: get, changed: () => orch.broadcast({ type: 'limits', limits: limits.list() }) });
   const meter = new Meter({ config: get, changed: () => orch.broadcast({ type: 'usage' }) });
   if (!meter.report().since.local) for (const m of store.metrics(100_000)) meter.local(m);
   store.onMetric = (m) => meter.local(m);
-  const orch = new Orchestrator({ store, config: get, adapters, spent: (s) => meter.add(s), limits: (agent, windows) => limits.heard(agent, windows) });
+  const orch = new Orchestrator({ store, config: get, adapters, spent: (s) => meter.add(s), limits: (agent, windows) => limits.heard(agent, windows), resetsAt: (agent) => limits.resetsAt(agent), clearedAt: (agent) => limits.clearedAt(agent), localRoom: () => models.room() });
   const bench = new Bench({ store, config: get, orch, models });
   const streams = new Set<ServerResponse>();
   let port = 0;
@@ -96,20 +111,38 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
   };
   const publicConfig = async () => ({ ...config, hasOpenaiKey: (await getSecret('openai')) !== null, hasAnthropicKey: (await getSecret('anthropic')) !== null });
 
+  const ownProject = (encoded: string) => {
+    const dir = checkProject(decodeURIComponent(encoded));
+    if (![...config.projects, ...config.recentProjects, ...config.gitFolders].includes(dir)) throw new HttpFailure(404, 'Open that folder in Git first.');
+    return dir;
+  };
+  const gitView = async (dir: string) => ({ ...await repoView(dir, config.worktree.branchPrefix), project: dir, working: orch.worksIn(dir) });
+
+  const agentsView = async () => {
+    const health = await Promise.all(AGENTS.map((a) => adapters[a].health().catch((e: Error) => ({ ok: false, detail: e.message }))));
+    return Object.fromEntries(AGENTS.map((a, i) => { const h = health[i]! as Health; const models = h.models ?? []; const standard = models.find((m) => m.standard) ?? models[0]; const efforts = [...new Set(models.flatMap((m) => m.efforts ?? []))]; return [a, { ...h, models, defaultModel: a === 'claude' ? (h.model ? { id: h.model, name: models.find((m) => m.id === h.model)?.name ?? h.model } : null) : a === 'local' ? (standard ? { id: standard.id, name: standard.name } : null) : h.model ? { id: h.model, name: models.find((m) => m.id === h.model)?.name ?? h.model } : standard ? { id: standard.id, name: standard.name } : null, efforts }]; }));
+  };
+  const begin = (request: RunRequest): TaskView => {
+    const task = orch.startRun(request);
+    if (task.projectDir && config.recentProjects[0] !== task.projectDir) {
+      save({ recentProjects: [task.projectDir, ...config.recentProjects.filter((p) => p !== task.projectDir)].slice(0, 8) });
+    }
+    return task;
+  };
+  const remote: Remote = new Remote({ orch, store, config: get, version: VERSION, agents: agentsView, begin });
+
   type Handler = (body: Json, params: string[]) => Promise<unknown> | unknown;
   const routes: [string, RegExp, Handler][] = [
     ['GET', /^\/api\/ping$/, () => ({ name: 'secondo', version: VERSION, pid: process.pid })],
     ['GET', /^\/api\/state$/, async () => ({
       version: VERSION, runs: orch.runs(), asks: orch.asks(), queue: orch.queue(), config: await publicConfig(), limits: limits.list(), bench: bench.active(), hardware: hardware(), setup: SETUP,
     })],
-    ['GET', /^\/api\/agents$/, async () => {
-      const health = await Promise.all(AGENTS.map((a) => adapters[a].health().catch((e: Error) => ({ ok: false, detail: e.message }))));
-      return Object.fromEntries(AGENTS.map((a, i) => { const h = health[i]! as import('./types.ts').Health; const models = h.models ?? []; const standard = models.find((m) => m.standard) ?? models[0]; const efforts = [...new Set(models.flatMap((m) => m.efforts ?? []))]; return [a, { ...h, models, defaultModel: a === 'claude' ? (h.model ? { id: h.model, name: models.find((m) => m.id === h.model)?.name ?? h.model } : null) : a === 'local' ? (standard ? { id: standard.id, name: standard.name } : null) : h.model ? { id: h.model, name: models.find((m) => m.id === h.model)?.name ?? h.model } : standard ? { id: standard.id, name: standard.name } : null, efforts }]; }));
-    }],
+    ['GET', /^\/api\/agents$/, agentsView],
     ['GET', /^\/api\/local$/, async () => { const status = await models.status(); const efforts = status.runtime.toLowerCase().includes('muse') ? ['low', 'medium', 'high'] : ['low', 'high']; return { ...status, efforts }; }],
     // Read again in the background when it has been a while. What is new comes as an event.
     ['GET', /^\/api\/limits$/, async () => { if (limits.list().length) void limits.read(60_000); else await limits.read(); return limits.list(); }],
     ['POST', /^\/api\/limits$/, async () => { await limits.read(); return limits.list(); }],
+    ['POST', /^\/api\/limits\/codex\/reset$/, async (b) => { const outcome = await limits.consumeReset(typeof b.credit === 'string' ? b.credit : undefined); orch.resumeRested(); return { outcome, limits: limits.list() }; }],
     ['GET', /^\/api\/usage$/, () => { meter.scan(60_000); return meter.report(); }],
     // What the local models would have cost on OpenRouter, computed by scripts/local-savings.py.
     ['GET', /^\/api\/savings$/, async () => {
@@ -125,14 +158,14 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
     ['POST', /^\/api\/projects\/find$/, () => findProjects()],
     ['POST', /^\/api\/projects$/, async (b) => {
       const path = checkProject(String(b.path ?? ''));
-      config = saveConfig(config, { projects: [...new Set([...config.projects, path])], projectsSeeded: true });
+      save({ projects: [...new Set([...config.projects, path])], projectsSeeded: true });
       return publicConfig();
     }],
     ['DELETE', /^\/api\/projects$/, async (b) => {
       // One that is on the list can always be taken off it, also when its folder is gone.
       const given = String(b.path ?? '');
       const path = config.projects.includes(given) ? given : checkProject(given);
-      config = saveConfig(config, { projects: config.projects.filter((p) => p !== path), projectsSeeded: true });
+      save({ projects: config.projects.filter((p) => p !== path), projectsSeeded: true });
       return publicConfig();
     }],
     ['POST', /^\/api\/local\/find$/, () => findModels()],
@@ -147,15 +180,10 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
     ['PATCH', /^\/api\/queue\/([a-z0-9]+)$/, (body, [id]) => { orch.editQueued(id!, String(body.prompt ?? '')); return { updated: true }; }],
     ['DELETE', /^\/api\/queue\/([a-z0-9]+)$/, (_body, [id]) => { orch.removeQueued(id!); return { deleted: true }; }],
     ['POST', /^\/api\/queue\/([a-z0-9]+)\/move$/, (body, [id]) => { orch.moveQueued(id!, Number(body.to)); return { moved: true }; }],
+    ['POST', /^\/api\/queue\/([a-z0-9]+)\/now$/, (_body, [id]) => orch.sendNow(id!)],
     ['POST', /^\/api\/queue\/resume$/, (body) => { orch.resumeQueue(String(body.threadId ?? '')); return { resumed: true }; }],
     ['GET', /^\/api\/runs$/, () => orch.runs()],
-    ['POST', /^\/api\/runs$/, (body) => {
-      const task = orch.startRun(body as RunRequest);
-      if (task.projectDir && config.recentProjects[0] !== task.projectDir) {
-        config = saveConfig(config, { recentProjects: [task.projectDir, ...config.recentProjects.filter((p) => p !== task.projectDir)].slice(0, 8) });
-      }
-      return task;
-    }],
+    ['POST', /^\/api\/runs$/, (body) => begin(body as RunRequest)],
     ['GET', /^\/api\/runs\/(\w+)$/, (_b, [id]) => orch.run(taskOr404(id!).rootId)],
     ['GET', /^\/api\/threads\/(\w+)$/, async (_b, [id]) => {
       const runs = orch.thread(taskOr404(id!).id);
@@ -172,6 +200,7 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
       await capture(OPEN, [folder]);
       return { opened: folder };
     }],
+    ['POST', /^\/api\/tasks\/(\w+)\/resume$/, (b, [id]) => orch.setResume(taskOr404(id!).id, b.on === true)],
     ['POST', /^\/api\/asks\/(\w+)$/, (b, [id]) => { orch.reply(id!, b); return { sent: true }; }],
     ['GET', /^\/api\/metrics$/, () => store.metrics(400)],
     ['GET', /^\/api\/benches$/, () => store.benches()],
@@ -181,9 +210,12 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
     ['PATCH', /^\/api\/config$/, async (b) => {
       const counted = config.countHistory;
       const savedContent = config.saveContent;
-      config = saveConfig(config, b);
+      save(b);
       if (savedContent !== config.saveContent) orch.configChanged();
+      if (asJson(b).remote) await remote.sync();
+      if (asJson(b).autoContinue === false) orch.dropResting();
       if (asJson(b.local).models) await models.sync();
+      if (asJson(b.local).parallel !== undefined) models.wished();
       if (config.countHistory !== counted) if (counted) meter.forgetHistory(); else meter.scan();
       return publicConfig();
     }],
@@ -193,6 +225,64 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
       await setSecret(name as SecretName, value || null);
       return { saved: Boolean(value) };
     }],
+    // Only folders the user has worked in: this page is for their projects, not for every folder there is.
+    ['POST', /^\/api\/git$/, async (b) => {
+      const home = realpathSync(homedir());
+      const given = checkProject(String(b.path ?? ''));
+      // Listing every file in the home folder would take for ever.
+      if (given === home || holdsHome(given, home)) throw new HttpFailure(400, 'That folder is your whole home folder. Choose a folder inside it.');
+      const path = (await repoRoot(given)) ?? given;
+      if (path === home || holdsHome(path, home)) throw new HttpFailure(400, 'That repository is your whole home folder. Choose a folder inside it.');
+      if (within(realpathSync(dataDir()), path)) throw new HttpFailure(400, 'That folder is inside Secondo\'s own data folder. Choose a folder outside it.');
+      if (privatePath(path)) throw new HttpFailure(400, 'That folder is private app data, so agents may not read it.');
+      if (![...config.projects, ...config.recentProjects].includes(path)) save({ gitFolders: [path, ...config.gitFolders.filter((p) => p !== path)].slice(0, 20) });
+      return { path };
+    }],
+    ['DELETE', /^\/api\/git$/, async (b) => {
+      const given = String(b.path ?? '');
+      const path = config.gitFolders.includes(given) ? given : checkProject(given);
+      save({ gitFolders: config.gitFolders.filter((p) => p !== path) });
+      return publicConfig();
+    }],
+    ['GET', /^\/api\/threads\/(\w+)\/git$/, async (_b, [id]) => {
+      const tasks = orch.threadTasks(taskOr404(id!).id);
+      const repos: { path: string; branch: string | null; changed: number; ahead: number; behind: number; remote: boolean; from: 'project' | 'files' }[] = [];
+      const seen = new Set<string>();
+      const project = tasks.find((t) => t.projectDir)?.projectDir ?? null;
+      if (project) {
+        const sum = await repoSummary(project);
+        repos.push({ path: sum.root, branch: sum.repo ? sum.branch : null, changed: sum.changed, ahead: sum.ahead, behind: sum.behind, remote: sum.remote, from: 'project' });
+        seen.add(sum.root);
+      }
+      const home = realpathSync(homedir());
+      // One git call per distinct existing folder, not per file.
+      const folders = new Map<string, string[]>();
+      for (const task of tasks) {
+        if (!task.permissions.full) continue;
+        for (const path of readUndoFiles(undoDir(task.id))) {
+          let folder = dirname(path);
+          while (!existsSync(folder)) { const up = dirname(folder); if (up === folder) { folder = ''; break; } folder = up; }
+          if (folder) folders.set(folder, [...(folders.get(folder) ?? []), path]);
+        }
+      }
+      const foundRoots = await mapLimit([...folders.keys()], 4, (folder) => repoRoot(folder));
+      const data = realpathSync(dataDir());
+      const counts = new Map<string, number>();
+      [...folders.entries()].forEach(([folder, paths], i) => {
+        const root = foundRoots[i];
+        if (root && !seen.has(root) && root !== home && !holdsHome(root, home) && !privatePath(root) && !within(data, root)) counts.set(root, (counts.get(root) ?? 0) + paths.length);
+      });
+      const roots = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([root]) => root).filter((r): r is string => Boolean(r));
+      // Ask git in parallel, a few at a time, and only once per folder.
+      const found = await mapLimit(roots, 4, async (root) => { const sum = await repoSummary(root); return { path: sum.root, branch: sum.branch, changed: sum.changed, ahead: sum.ahead, behind: sum.behind, remote: sum.remote, from: 'files' as const }; });
+      return { repos: [...repos, ...found] };
+    }],
+    ['GET', /^\/api\/git\/([^/]+)$/, (_b, [path]) => gitView(ownProject(path!))],
+    ['POST', new RegExp(`^/api/git/([^/]+)/(${GIT_ACTIONS.join('|')})$`), async (b, [path, action]) => { const dir = ownProject(path!); await repoDo(dir, action!, b); return gitView(dir); }],
+    // The connection for the user's phones. What it is itself like is in src/remote.ts.
+    ['GET', /^\/api\/remote$/, () => remote.status()],
+    ['POST', /^\/api\/remote\/pair$/, () => remote.pair()],
+    ['DELETE', /^\/api\/remote\/devices\/([0-9a-f]+)$/, (_b, [id]) => { if (!remote.remove(id!)) throw new HttpFailure(404, 'That phone is not on the list.'); return { deleted: true }; }],
     ['GET', /^\/api\/mac$/, () => macStatus()],
     ['POST', /^\/api\/mac\/(accessibility|screen|disk)$/, async (_b, [what]) => { await requestPermission(what as MacPermission); return macStatus(); }],
     ['POST', /^\/api\/shutdown$/, () => { setTimeout(() => void close().then(() => process.exit(0)), 50); return { stopping: true }; }],
@@ -219,15 +309,17 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
       if (!tools) throw new HttpFailure(404, 'This run is over.');
       if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
       const body = await readBody(req);
+      // An agent that was stopped, or gave up waiting, never sees the result.
+      const sent = new Promise<boolean>((resolve) => { res.once('finish', () => resolve(true)); res.once('close', () => resolve(false)); });
       if (body.method !== 'tools/call' || !String(req.headers.accept).includes('text/event-stream')) {
-        const reply = await handleRpc(tools, body);
+        const reply = await handleRpc(tools, body, sent);
         if (reply) send(res, 200, reply); else res.writeHead(202).end();
         return;
       }
       // A tool may wait a long time, for a command or for the user. Signs of life keep the connection open.
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       const beat = setInterval(() => res.write(': still working\n\n'), 10_000);
-      try { res.end(`event: message\ndata: ${JSON.stringify(await handleRpc(tools, body))}\n\n`); } finally { clearInterval(beat); }
+      try { res.end(`event: message\ndata: ${JSON.stringify(await handleRpc(tools, body, sent))}\n\n`); } finally { clearInterval(beat); }
       return;
     }
     // An agent's own browser must not reach the buttons that answer for the user.
@@ -281,12 +373,14 @@ export async function startServer(o: { port?: number } = {}): Promise<Running> {
   port = typeof address === 'object' && address ? address.port : config.port;
   orch.port = port;
   writeFileSync(serverFile(), JSON.stringify({ pid: process.pid, port, version: VERSION }), { mode: 0o600 });
+  await remote.sync();
 
   let closing: Promise<void> | null = null;
   function close(): Promise<void> {
     closing ??= (async () => {
       clearInterval(heartbeat);
       clearTimeout(firstScan);
+      await remote.close();
       await Promise.all([bench.cancel(), orch.shutdown()]);
       await models.close();
       killAll();

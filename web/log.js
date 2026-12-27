@@ -41,12 +41,25 @@ export function speaks(e, calls) {
       const { ok = true, denied } = call?.end?.data ?? {};
       return !(denied || (ok && SPEAKS.includes((e.kind === 'tool_start' ? e : call.start).data.name)));
     }
+    case 'told': case 'checked_in': return true;
     case 'screenshot': return !d.label?.startsWith('the screen');
-    default: return ['plan', 'delegated', 'worktree', 'ask', 'answered', 'artifact', 'conflict', 'applied', 'discarded', 'retry', 'completed', 'failed', 'timed_out', 'cancelled'].includes(e.kind);
+    default: return ['plan', 'step_done', 'delegated', 'worktree', 'ask', 'answered', 'artifact', 'conflict', 'applied', 'discarded', 'retry', 'completed', 'failed', 'timed_out', 'cancelled'].includes(e.kind);
   }
 }
 /** Names a step for `keyed`. It changes when the call it tells about ends, since the words do too. */
-export const stepKey = (e, calls) => `${e.seq}${e.kind === 'tool_start' && callOf(e, calls)?.end ? '+' : ''}`;
+export const stepKey = (e, calls) => `${e.seq}${e.kind === 'tool_start' && callOf(e, calls)?.end ? '+' : ''}${e.times ? `x${e.times}` : ''}`;
+/** Is it something the user said while the agents worked? The conversation shows it as what it is, a message. */
+export const isTold = (e) => e.kind === 'told' && e.data.from === 'user';
+/** Check-ins that follow each other become one line, so that a long wait does not fill the feed. */
+export function merged(steps) {
+  const out = [];
+  for (const e of steps) {
+    const last = out.at(-1);
+    if (e.kind === 'checked_in' && last?.kind === e.kind && last.taskId === e.taskId) out[out.length - 1] = { ...e, seq: last.seq, times: (last.times ?? 1) + 1, data: { ...e.data, warnings: Math.max(e.data.warnings ?? 0, last.data.warnings ?? 0) } };
+    else out.push(e);
+  }
+  return out;
+}
 
 /** What to show for an event, as [text, icon, tone]. Null for what the page shows in another way. */
 export function describe(e, calls) {
@@ -55,6 +68,9 @@ export function describe(e, calls) {
   const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
   switch (e.kind) {
     case 'plan': return [d.summary ? `Plan: ${d.summary}` : 'Shared its plan', 'check'];
+    case 'step_done': return [`Finished step ${d.step}${d.text ? `: ${d.text}` : ''}`, 'check', 'good'];
+    case 'told': return [d.from === 'lead' ? `The lead told ${AGENT[e.agent].spoken}${d.text ? `: ${d.text}` : ' something'}` : `You said${d.text ? `: ${d.text}` : ' something that was not saved'}`, 'chat'];
+    case 'checked_in': return [`Checked in on ${d.workers} ${d.workers === 1 ? 'worker' : 'workers'}${e.times ? `, ${e.times} times` : ''}${d.warnings ? `, ${d.warnings} ${d.warnings === 1 ? 'warning' : 'warnings'}` : ''}`, 'eye', 'quiet'];
     case 'message': return [h('div', { class: 'prose' }, markdown(d.text)), 'chat'];
     case 'tool_start': case 'tool_end': {
       const call = callOf(e, calls);
@@ -68,10 +84,10 @@ export function describe(e, calls) {
       if (!ok && name !== 'run_command') return [[`Could not ${tried} `, what, note && `: ${note}`], glyph, 'bad'];
       return [[`${call?.end || name !== 'run_command' ? did : 'Running'} `, what, note && !named && (ok ? h('small', {}, ` ${note}`) : h('span', { class: 'bad' }, ` ${note}`))], glyph, 'quiet'];
     }
-    case 'delegated': return [`Asked ${AGENT[d.to].spoken}${d.title ? `: ${d.title}` : ''}${d.full ? ' (full access)' : d.write ? ' (may change code)' : d.screen ? ' (your screen)' : d.app ? ' (app control)' : ''}`, 'people'];
+    case 'delegated': return [[`Asked ${AGENT[d.to].spoken}${d.title ? `: ${d.title}` : ''}${d.full ? ' (full access)' : d.write ? ' (may change code)' : d.screen ? ' (your screen)' : d.app ? ' (app control)' : ''}`, d.why && h('small', {}, ` ${d.why}`)], 'people'];
     case 'worktree': return ['Made its own copy of the project', 'folder', 'quiet'];
     case 'ask': return [[{ command: 'Asked to run ', site: 'Asked to open ', question: 'Asked you: ' }[d.kind] ?? 'Asked you', d.text && (d.kind === 'question' ? d.text : h('code', {}, d.text))], 'lock', 'warn'];
-    case 'answered': return [d.kind === 'question' ? `You answered${d.text ? `: ${d.text}` : ''}` : d.allowed ? 'You allowed it' : `You said no${d.text ? `: ${d.text}` : ''}`, 'chat'];
+    case 'answered': return [d.kind === 'question' ? d.allowed === false ? 'You left it to the agent' : `You answered${d.text ? `: ${d.text}` : ''}` : d.allowed ? 'You allowed it' : `You said no${d.text ? `: ${d.text}` : ''}`, 'chat'];
     // There is one for every step on the screen. They are in the workspace.
     case 'screenshot': return [d.id ? h('img', { class: 'shot', src: `/api/pictures/${d.id}`, alt: `Picture of ${d.label}`, onerror: (x) => x.target.replaceWith('Took a picture, no longer kept') }) : 'Took a picture', 'eye', 'quiet'];
     case 'artifact': return [[`Changed ${files(d.fileCount)}${d.live ? ' in place' : ''} `, h('span', { class: 'plus' }, `+${d.added}`), ' ', h('span', { class: 'minus' }, `-${d.removed}`)], 'edit'];

@@ -6,11 +6,11 @@ import { AGENT_LABEL, type RunEvent, type Metric, type TaskView } from './types.
 
 /** Event fields that hold no prompt, output, path or tool argument. Only these are kept by default. */
 const SAFE: Record<string, readonly string[]> = {
-  queued: [], started: [], first_token: [], plan: [], message: [],
+  queued: [], started: [], first_token: [], plan: [], step_done: ['step'], message: [],
   tool_start: ['id', 'name'], tool_end: ['id', 'ok', 'denied'], delegated: ['childId', 'to', 'write', 'app', 'full', 'screen'],
   worktree: ['branch'], ask: ['id', 'kind'], answered: ['id', 'kind', 'allowed'], screenshot: [], artifact: ['kind', 'fileCount', 'added', 'removed', 'live'],
   conflict: ['otherTaskId', 'fileCount'], applied: ['fileCount'], discarded: ['live'], metric: ['prefillTps', 'decodeTps', 'ttftMs'],
-  retry: ['attempt'], note: [], error: [], completed: ['usage', 'totalMs'], failed: ['totalMs'],
+  told: ['id', 'from'], checked_in: ['workers', 'warnings'], retry: ['attempt'], note: [], error: [], completed: ['usage', 'totalMs'], failed: ['totalMs'],
   cancelled: ['totalMs'], timed_out: ['totalMs'],
 };
 
@@ -41,8 +41,10 @@ const readTask = (row: Record<string, unknown>): TaskView => {
   return { workspace: null, asks: [], threadId: view.rootId, ...view, context: typeof view.context === 'string' ? null : (view.context ?? null) };
 };
 
-export interface SavedQueueItem { id: string; threadId: string; prompt: string; request: Record<string, unknown>; }
-export interface SavedQueuePause { reason: 'stopped' | 'failed' | 'restarted' | 'blocked'; error?: string; }
+export interface SavedQueueItem { id: string; threadId: string; prompt: string; request: Record<string, unknown>;
+  /** When the user pressed Send now. It is on its way to the agent at work, and goes ahead of the others if it does not get there. */
+  sending?: number; }
+export interface SavedQueuePause { reason: 'stopped' | 'failed' | 'restarted' | 'blocked' | 'limit'; error?: string; }
 
 export class Store {
   private db: DatabaseSync;
@@ -107,6 +109,17 @@ export class Store {
 
   roots(limit = 100): TaskView[] {
     return this.db.prepare('SELECT view FROM tasks WHERE id = root_id ORDER BY created_at DESC LIMIT ?').all(limit).map(readTask);
+  }
+
+  /** One task, by its whole id. */
+  get(id: string): TaskView | null {
+    const row = this.db.prepare('SELECT view FROM tasks WHERE id = ?').get(id);
+    return row ? readTask(row) : null;
+  }
+  /** Which runs belong to which conversation, oldest first, without reading the runs themselves. */
+  rootIds(): { id: string; threadId: string; createdAt: number }[] {
+    return this.db.prepare(`SELECT id, created_at, json_extract(view, '$.threadId') AS thread FROM tasks WHERE id = root_id ORDER BY created_at`).all()
+      .map((r) => ({ id: String(r.id), threadId: String(r.thread ?? r.id), createdAt: Number(r.created_at) }));
   }
 
   tasks(rootId: string): TaskView[] {

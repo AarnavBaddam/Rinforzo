@@ -25,7 +25,7 @@ if (url) {
     const replies = [];
     for (const d of JSON.parse(/<<(.*)>>/s.exec(input)?.[1] ?? '[]')) replies.push(await tools.call('delegate', { title: 'sub', ...d }));
     let result = { still_running: 1, tasks: [] };
-    if (!input.includes('NOWAIT')) while (result.still_running) result = JSON.parse((await tools.call('wait_for_tasks')).text);
+    if (!input.includes('NOWAIT')) while (result.still_running) result = JSON.parse((await tools.call('wait_for_tasks')).text.split('\n')[0]);
     answer = JSON.stringify({ replies, tasks: result.tasks });
   } else {
     const results = await runScript(input, tools);

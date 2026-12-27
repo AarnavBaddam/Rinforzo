@@ -31,7 +31,7 @@ const PROFILE = `(version 1)
 WRITE
 (allow network-bind network-inbound (local ip "*:*") (local unix-socket (subpath (param "TMP"))))
 (allow network-outbound (remote ip "localhost:*") (remote unix-socket (subpath (param "TMP"))))
-(deny network-outbound (remote ip "localhost:PORT"))
+PORTS
 `;
 const TOOLCHAINS = ['.local', '.nvm', '.fnm', '.volta', '.asdf', '.bun', '.deno', '.cargo', '.rustup', '.pyenv', '.rbenv', '.rvm', '.gem', '.sdkman', '.swiftpm', 'go', 'Library/pnpm', 'Library/Python', 'Library/Developer/Toolchains'];
 
@@ -46,6 +46,8 @@ export interface Shell {
   tmp: string;
   /** Secondo's own port, which commands may not reach. */
   port: number;
+  /** The same for the one its phones come in at. */
+  phonePort?: number;
 }
 
 let xcode: string | null | undefined;
@@ -82,7 +84,7 @@ function wrap(shell: Shell, command: string): [string, string[]] {
   const profile = PROFILE
     .replace('TOOLCHAINS', () => TOOLCHAINS.map((d) => `(subpath ${quote(join(home, d))})`).join(' '))
     .replace('WRITE', shell.write ? '(allow file-write* (subpath (param "TREE")))\n(deny file-write* (subpath (string-append (param "TREE") "/.git")))' : '')
-    .replace('PORT', String(shell.port));
+    .replace('PORTS', [shell.port, shell.phonePort].filter(Boolean).map((port) => `(deny network-outbound (remote ip "localhost:${port}"))`).join('\n'));
   const real = (path: string) => realpathSync(path);
   return ['/usr/bin/sandbox-exec', ['-D', `HOME=${real(home)}`, '-D', `TREE=${real(shell.tree)}`, '-D', `TMP=${real(shell.tmp)}`, '-D', `GIT=${shell.gitDir ? real(shell.gitDir) : '/dev/null'}`, '-p', profile, '/bin/bash', '-c', command]];
 }

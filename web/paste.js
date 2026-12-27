@@ -125,7 +125,7 @@ export function sentMessage(task) {
   say(prompt.slice(from));
   // One sent from elsewhere, or typed at length.
   const n = linesIn(prompt);
-  if (spans.length || (n <= 24 && prompt.length <= 2400)) return h('div', { class: 'bubble' }, out);
+  if (spans.length || (n <= 5 && prompt.length <= 500)) return h('div', { class: 'bubble' }, out);
   const text = h('div', { class: 'fold' }, prompt);
   const more = h('button', { class: 'show-all', type: 'button', 'aria-expanded': 'false', onclick: () => { const shown = !text.classList.toggle('fold'); more.setAttribute('aria-expanded', String(shown)); more.textContent = shown ? 'Show less' : label; } });
   const label = n > 1 ? `Show all ${n.toLocaleString()} lines` : `Show all ${prompt.length.toLocaleString()} characters`;
