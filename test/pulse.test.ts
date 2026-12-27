@@ -18,9 +18,9 @@ const store = createServer(async (req, res) => {
   res.writeHead(status).end('{}');
 });
 before(async () => {
-  mkdirSync(process.env.RINFORZO_HOME!, { recursive: true });
+  mkdirSync(process.env.SECONDO_HOME!, { recursive: true });
   await new Promise<void>((r) => store.listen(0, '127.0.0.1', r));
-  process.env.RINFORZO_PULSE = `http://127.0.0.1:${(store.address() as AddressInfo).port}`;
+  process.env.SECONDO_PULSE = `http://127.0.0.1:${(store.address() as AddressInfo).port}`;
 });
 after(() => { store.close(); cleanup(); });
 

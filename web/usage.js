@@ -96,7 +96,7 @@ function paintTokens() {
   const link = (url, name) => h('a', { href: url, target: '_blank', rel: 'noreferrer noopener' }, name);
   box.replaceChildren(...[
     h('div', { class: 'usage-bar' }, h('h2', {}, 'Tokens used'), radios('Which AI', [['all', LONG.all], ...AGENTS.map((a) => [a, LONG[a], a])], view.who, (who) => set({ who }))),
-    !history && h('div', { class: 'panel pad offer', style: { marginBottom: '12px' } }, h('div', {}, h('b', {}, 'Count what you use outside Rinforzo too?'), h('p', {}, 'Claude Code and Codex keep logs on this Mac. Rinforzo can add up their token counts. It keeps counts, model names and times, no text, and sends nothing anywhere.')),
+    !history && h('div', { class: 'panel pad offer', style: { marginBottom: '12px' } }, h('div', {}, h('b', {}, 'Count what you use outside Secondo too?'), h('p', {}, 'Claude Code and Codex keep logs on this Mac. Secondo can add up their token counts. It keeps counts, model names and times, no text, and sends nothing anywhere.')),
       h('button', { class: 'btn primary', onclick: act(async () => { state.config = await api('PATCH', '/api/config', { countHistory: true }); await loadUsage(); }) }, 'Count them')),
     h('div', { class: 'ranges', role: 'radiogroup', 'aria-label': 'Period' }, Object.entries(RANGES).map(([key, [name]]) => {
       const own = rowsIn(key);
@@ -114,7 +114,7 @@ function paintTokens() {
       error && h('p', { class: 'bad' }, error),
       saved > 0.005 && h('p', {}, `Without caching, the same work would have cost about ${money(saved)} more.`),
       view.who !== 'local' && h('p', {}, 'API prices show what these tokens would cost at the standard rates of ', link(prices.sources.claude, 'Anthropic'), ' and ', link(prices.sources.codex, 'OpenAI'), `, as of ${new Date(`${prices.date}T12:00`).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}. They are an estimate and not a bill: a plan costs the same however much you use.`),
-      h('p', {}, `${history ? 'Counts work in Rinforzo, and all of Claude Code and Codex on this Mac' : 'Counts work in Rinforzo'}${start.length ? `, since ${new Date(Math.min(...start)).toLocaleDateString([], { month: 'long', day: 'numeric' })}` : ''}. Chats in the ChatGPT and Claude apps and websites, other computers, and local models used outside Rinforzo are not included.`)),
+      h('p', {}, `${history ? 'Counts work in Secondo, and all of Claude Code and Codex on this Mac' : 'Counts work in Secondo'}${start.length ? `, since ${new Date(Math.min(...start)).toLocaleDateString([], { month: 'long', day: 'numeric' })}` : ''}. Chats in the ChatGPT and Claude apps and websites, other computers, and local models used outside Secondo are not included.`)),
   ].filter(Boolean));
 }
 /** Who is what colour, and how much of it was theirs. */

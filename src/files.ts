@@ -15,21 +15,20 @@ export class ManifestError extends Error {}
 
 export const isSecret = (rel: string): boolean => SECRET_DIR.test(rel) || (SECRET_FILE.test(basename(rel)) && !TEMPLATE.test(basename(rel)));
 export const within = (root: string, path: string) => path === root || path.startsWith(root === sep ? sep : root + sep);
-/** Inside Rinforzo's data folder, but the agents' own: their copies of a project, and what their commands put in TMPDIR. */
+/** Inside Secondo's data folder, but the agents' own: their copies of a project, and what their commands put in TMPDIR. */
 const AGENTS_OWN = ['worktrees', 'tmp'];
 /** Disks here do not tell capitals from small letters. */
 const folded = (path: string) => resolve(path).toLowerCase();
 const linked = (path: string) => { try { return realpathSync(path); } catch { return path; } };
 /**
- * Data no agent may read: what Rinforzo keeps, both in the usual place and where RINFORZO_HOME puts it, what it kept when it
- * was called Secondo, and the Library, which
+ * Data no agent may read: what Secondo keeps, both in the usual place and where SECONDO_HOME puts it, and the Library, which
  * holds other apps' data.
  */
 export function privatePath(path: string, home = homedir()): boolean {
   const at = folded(path);
   const inside = (folder: string) => within(folder, at);
   if (inside(folded(join(home, 'Library')))) return true;
-  const kept = [join(home, '.rinforzo'), join(home, '.secondo'), dataDir()].flatMap((folder) => [folder, linked(folder)]).map(folded);
+  const kept = [join(home, '.secondo'), dataDir()].flatMap((folder) => [folder, linked(folder)]).map(folded);
   return kept.some((folder) => inside(folder) && !AGENTS_OWN.some((name) => inside(join(folder, name))));
 }
 
@@ -105,7 +104,7 @@ export function readHead(path: string, limit: number): { text: string; cut: bool
   }
 }
 
-const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.DS_Store', '.rinforzo', '.secondo']);
+const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.DS_Store', '.secondo']);
 const MOST = 20_000;
 
 /** The project's own files, as paths relative to `root`: what git tracks or would track, or a plain walk without git. */

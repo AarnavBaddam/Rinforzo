@@ -83,7 +83,7 @@ export const DEFAULTS: Config = {
   allow: { full: false, screen: false },
   remote: { enabled: false, port: 4518, full: false },
   web: true,
-  worktree: { branchPrefix: 'rinforzo' },
+  worktree: { branchPrefix: 'secondo' },
   browser: { bin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', show: false },
   concurrency: { claude: 2, codex: 3 },
   // A model on this Mac costs nothing to run.
@@ -107,7 +107,7 @@ export const DEFAULTS: Config = {
 };
 
 export function dataDir(): string {
-  const dir = process.env.RINFORZO_HOME ?? join(homedir(), '.rinforzo');
+  const dir = process.env.SECONDO_HOME ?? join(homedir(), '.secondo');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
@@ -116,7 +116,7 @@ export function dataDir(): string {
 export function phoneBar({ allow, remote }: Config): string | null {
   if (allow.full && remote.full) return null;
   const where = [!allow.full && '“Full access” under Permissions', !remote.full && '“Phones may use full access” under Phone'].filter(Boolean).join(' and ');
-  return `Phones may not use full access. To allow it, open Settings in Rinforzo on your Mac and turn on ${where}.`;
+  return `Phones may not use full access. To allow it, open Settings in Secondo on your Mac and turn on ${where}.`;
 }
 
 /** A folder with nothing in it, to start agents in that should only see what they are sent. */
@@ -172,7 +172,7 @@ function tidyModels(list: unknown[]): LocalModel[] {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   return list.filter(isPlain).map((m) => ({ id: text(m.id), name: text(m.name), url: text(m.url).replace(/\/+$/, ''), start: text(m.start) || null, model: text(m.model) || null, ...(typeof m.openrouter === 'string' && m.openrouter.trim() ? { openrouter: m.openrouter.trim() } : {}) }));
 }
-/** Words the `rinforzo model` command uses itself. */
+/** Words the `secondo model` command uses itself. */
 const TAKEN = ['add', 'remove', 'stop'];
 function modelProblems(models: LocalModel[]): string[] {
   if (!models.length) return ['There has to be at least one local model'];
@@ -257,7 +257,7 @@ export function saveConfig(current: Config, patch: unknown): Config {
 }
 
 // Secrets live in the macOS Keychain, never in the config file or the event log.
-const SERVICE = process.env.RINFORZO_KEYCHAIN_SERVICE ?? 'dev.rinforzo';
+const SERVICE = process.env.SECONDO_KEYCHAIN_SERVICE ?? 'dev.secondo';
 const run = (args: string[], input?: string) =>
   new Promise<{ code: number; out: string }>((resolve) => {
     const child = execFile('/usr/bin/security', args, (error, stdout) =>
@@ -282,7 +282,7 @@ const cache = new Map<SecretName, string | null>();
 export async function getSecret(name: SecretName): Promise<string | null> {
   const hit = cache.get(name);
   if (hit !== undefined) return hit;
-  if (process.env.RINFORZO_NO_KEYCHAIN) return null;
+  if (process.env.SECONDO_NO_KEYCHAIN) return null;
   const { code, out } = await run(['find-generic-password', '-s', SERVICE, '-a', name, '-w']);
   // Stored as base64 so that no character needs quoting.
   const value = code === 0 && out.trim() ? Buffer.from(out.trim(), 'base64').toString('utf8') : null;
@@ -291,7 +291,7 @@ export async function getSecret(name: SecretName): Promise<string | null> {
 }
 
 export async function setSecret(name: SecretName, value: string | null): Promise<void> {
-  if (process.env.RINFORZO_NO_KEYCHAIN) { cache.set(name, value); return; }
+  if (process.env.SECONDO_NO_KEYCHAIN) { cache.set(name, value); return; }
   if (value === null) {
     await run(['delete-generic-password', '-s', SERVICE, '-a', name]);
   } else {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct RinforzoPhoneApp: App {
+struct SecondoPhoneApp: App {
  @State private var store=AppStore()
  var body: some Scene {
   WindowGroup {

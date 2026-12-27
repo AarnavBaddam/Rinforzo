@@ -9,7 +9,7 @@ import { Orchestrator } from '../src/orchestrator.ts';
 import { Store } from '../src/store.ts';
 import type { Adapter, AdapterContext, AgentId, TaskManifest, TaskView } from '../src/types.ts';
 
-before(() => { process.env.RINFORZO_HOME ??= join(scratch, 'home'); });
+before(() => { process.env.SECONDO_HOME ??= join(scratch, 'home'); });
 after(cleanup);
 
 const stateFile = join(scratch, 'codex-state.json');

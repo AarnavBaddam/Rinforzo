@@ -33,7 +33,7 @@ export function askCodex(bin: string, methods: CodexCall[], timeoutMs = 15_000):
         if (answers.size === methods.length) end();
       }
     });
-    send({ id: 0, method: 'initialize', params: { clientInfo: { name: 'rinforzo', title: 'Rinforzo', version: '1' } } });
+    send({ id: 0, method: 'initialize', params: { clientInfo: { name: 'secondo', title: 'Secondo', version: '1' } } });
   });
 }
 

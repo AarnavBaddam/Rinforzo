@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { scratch } from './helpers.ts';
 
-/** `rinforzo serve` in a process of its own, as the Mac app starts it. */
+/** `secondo serve` in a process of its own, as the Mac app starts it. */
 function serve(t: TestContext, name: string, port: number) {
   const home = join(scratch, name);
   mkdirSync(home, { recursive: true });
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'serve', '--port', String(port)], { env: { ...process.env, RINFORZO_HOME: home, RINFORZO_PULSE: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'serve', '--port', String(port)], { env: { ...process.env, SECONDO_HOME: home, SECONDO_PULSE: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { child.kill(); });
   let said = '';
   const ended = new Promise<number | null>((resolve) => child.once('exit', resolve));
@@ -31,5 +31,5 @@ test('port 0 takes any free port', { timeout: 20_000 }, async (t) => {
   const { line } = serve(t, 'any', 0);
   const url = /http:\/\/127\.0\.0\.1:\d+/.exec(await line)?.[0];
   assert.ok(url, 'it says where it runs');
-  assert.equal(((await (await fetch(`${url}/api/ping`)).json()) as { name: string }).name, 'rinforzo');
+  assert.equal(((await (await fetch(`${url}/api/ping`)).json()) as { name: string }).name, 'secondo');
 });

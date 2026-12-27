@@ -44,11 +44,11 @@ import Speech
   private func begin(_ mine: Int) async -> String? {
     // Before macOS asks the user anything: without this there is no use in a yes.
     guard let recognizer = [Locale.current, Locale(identifier: Locale.preferredLanguages.first ?? "en-US")].lazy.compactMap({ SFSpeechRecognizer(locale: $0) }).first(where: \.supportsOnDeviceRecognition) else {
-      return "This Mac cannot turn speech in your language into text by itself, and Rinforzo does not send your voice to Apple. macOS may still have to download the language: turn on Dictation in System Settings, Keyboard."
+      return "This Mac cannot turn speech in your language into text by itself, and Secondo does not send your voice to Apple. macOS may still have to download the language: turn on Dictation in System Settings, Keyboard."
     }
     guard AVCaptureDevice.default(for: .audio) != nil else { return "No microphone was found." }
-    guard await AVCaptureDevice.requestAccess(for: .audio) else { return "Rinforzo may not use the microphone. Turn it on in System Settings, Privacy & Security, Microphone." }
-    guard await Self.maySpeech() else { return "Rinforzo may not turn speech into text. Turn it on in System Settings, Privacy & Security, Speech Recognition." }
+    guard await AVCaptureDevice.requestAccess(for: .audio) else { return "Secondo may not use the microphone. Turn it on in System Settings, Privacy & Security, Microphone." }
+    guard await Self.maySpeech() else { return "Secondo may not turn speech into text. Turn it on in System Settings, Privacy & Security, Speech Recognition." }
     // The user may have changed their mind while macOS asked.
     guard mine == session else { return "Stopped." }
     guard recognizer.isAvailable else { return "Speech recognition is not available right now. Try again in a moment." }

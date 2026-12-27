@@ -35,8 +35,8 @@ export type Verdict = 'pass' | 'fail' | 'inconclusive';
 export interface Comparison {
   metric: 'prefill' | 'decode' | 'total';
   direct: Spread;
-  rinforzo: Spread;
-  /** Median slowdown of Rinforzo, in percent. Positive means slower. */
+  secondo: Spread;
+  /** Median slowdown of Secondo, in percent. Positive means slower. */
   slowdownPct: number;
   intervalPct: [number, number];
   verdict: Verdict;
@@ -47,11 +47,11 @@ export interface Comparison {
  * Passes only when the whole interval is under the threshold, and fails only when the whole
  * interval is over it. Anything else is reported as inconclusive, not as a pass.
  */
-export function comparePairs(metric: Comparison['metric'], direct: number[], rinforzo: number[], higherIsBetter: boolean, thresholdPct: number): Comparison | null {
-  const n = Math.min(direct.length, rinforzo.length);
+export function comparePairs(metric: Comparison['metric'], direct: number[], secondo: number[], higherIsBetter: boolean, thresholdPct: number): Comparison | null {
+  const n = Math.min(direct.length, secondo.length);
   if (n < 2) return null;
   const diffs = Array.from({ length: n }, (_, i) => {
-    const change = (rinforzo[i]! / direct[i]! - 1) * 100;
+    const change = (secondo[i]! / direct[i]! - 1) * 100;
     return higherIsBetter ? -change : change;
   });
   const intervalPct = medianInterval(diffs);
@@ -59,5 +59,5 @@ export function comparePairs(metric: Comparison['metric'], direct: number[], rin
   const verdict: Verdict = n < 5 ? 'inconclusive'
     : intervalPct[1] <= thresholdPct ? 'pass'
     : intervalPct[0] > thresholdPct ? 'fail' : 'inconclusive';
-  return { metric, direct: spread(direct)!, rinforzo: spread(rinforzo)!, slowdownPct: median(diffs), intervalPct, verdict };
+  return { metric, direct: spread(direct)!, secondo: spread(secondo)!, slowdownPct: median(diffs), intervalPct, verdict };
 }

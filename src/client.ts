@@ -18,11 +18,11 @@ export class Client {
 
   async call<T = any>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await fetch(this.url + path, {
-      method, headers: { 'x-rinforzo': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      method, headers: { 'x-secondo': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = (await response.json().catch(() => ({}))) as any;
-    if (!response.ok) throw new Refusal(data.error ?? `The Rinforzo server answered ${response.status}.`, data);
+    if (!response.ok) throw new Refusal(data.error ?? `The Secondo server answered ${response.status}.`, data);
     return data;
   }
   get = <T = any>(path: string) => this.call<T>('GET', path);
@@ -44,7 +44,7 @@ export async function findServer(): Promise<Client | null> {
     const { port } = JSON.parse(readFileSync(join(dataDir(), 'server.json'), 'utf8'));
     const client = new Client(`http://127.0.0.1:${port}`);
     const response = await fetch(`${client.url}/api/ping`, { signal: AbortSignal.timeout(2000) });
-    return ((await response.json()) as any).name === 'rinforzo' ? client : null;
+    return ((await response.json()) as any).name === 'secondo' ? client : null;
   } catch { return null; }
 }
 
@@ -65,5 +65,5 @@ export async function connect(): Promise<Client> {
     if (exited) break;
   }
   const tail = readFileSync(logPath, 'utf8').trim().split('\n').slice(-3).join('\n');
-  throw new Error(`The Rinforzo server did not start.\n${tail}`);
+  throw new Error(`The Secondo server did not start.\n${tail}`);
 }

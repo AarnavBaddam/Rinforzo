@@ -97,6 +97,6 @@ export function pruneUndo(known: (taskId: string) => boolean): void {
   if (existsSync(home())) for (const id of readdirSync(home())) if (!known(id)) forgetUndo(undoDir(id));
 }
 export function forgetUndo(dir: string): void {
-  if (dirname(dir) !== home()) throw new Error('That is not one of Rinforzo\'s own folders.');
+  if (dirname(dir) !== home()) throw new Error('That is not one of Secondo\'s own folders.');
   rmSync(dir, { recursive: true, force: true });
 }

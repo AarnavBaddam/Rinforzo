@@ -9,20 +9,20 @@ const count = (n) => Math.round(n).toLocaleString('en-US');
 for (const model of [...new Set(rows.map((r) => r.model))]) {
   const of = (arm, task) => rows.filter((r) => r.model === model && r.arm === arm && (!task || r.task === task));
   const tasks = Object.keys(NAME).filter((t) => of('code', t).length);
-  console.log(`\n${model}: ${of('code').length} runs with Claude Code, ${of('rinforzo').length} with Rinforzo, ${of('code').concat(of('rinforzo')).filter((r) => r.ok).length} passed`);
-  console.log('| Task (middle run) | Tokens, Claude Code | Tokens, Rinforzo | Fewer | Price, Claude Code | Price, Rinforzo | Cheaper | Seconds |\n|---|---|---|---|---|---|---|---|');
-  const sum = { code: [0, 0, 0, 0], rinforzo: [0, 0, 0, 0] };
+  console.log(`\n${model}: ${of('code').length} runs with Claude Code, ${of('secondo').length} with Secondo, ${of('code').concat(of('secondo')).filter((r) => r.ok).length} passed`);
+  console.log('| Task (middle run) | Tokens, Claude Code | Tokens, Secondo | Fewer | Price, Claude Code | Price, Secondo | Cheaper | Seconds |\n|---|---|---|---|---|---|---|---|');
+  const sum = { code: [0, 0, 0, 0], secondo: [0, 0, 0, 0] };
   for (const task of tasks) {
     const m = {};
-    for (const arm of ['code', 'rinforzo']) {
+    for (const arm of ['code', 'secondo']) {
       m[arm] = [middle(of(arm, task).map((r) => r.total)), middle(of(arm, task).map((r) => r.usd)), middle(of(arm, task).map((r) => r.seconds)), middle(of(arm, task).map((r) => r.total - r.cached))];
       m[arm].forEach((v, i) => { sum[arm][i] += v; });
     }
-    line(NAME[task], m.code, m.rinforzo);
+    line(NAME[task], m.code, m.secondo);
   }
-  line('**All three**', sum.code, sum.rinforzo);
-  console.log(`Without the tokens read again from the cache: ${count(sum.code[3])} against ${count(sum.rinforzo[3])}, ${less(sum.code[3], sum.rinforzo[3])} fewer`);
-  const pairs = tasks.flatMap((t) => of('rinforzo', t).map((r, i) => 1 - r.total / of('code', t)[i].total));
+  line('**All three**', sum.code, sum.secondo);
+  console.log(`Without the tokens read again from the cache: ${count(sum.code[3])} against ${count(sum.secondo[3])}, ${less(sum.code[3], sum.secondo[3])} fewer`);
+  const pairs = tasks.flatMap((t) => of('secondo', t).map((r, i) => 1 - r.total / of('code', t)[i].total));
   console.log(`Smallest and largest saving in one pair: ${Math.round(Math.min(...pairs) * 100)}% and ${Math.round(Math.max(...pairs) * 100)}%`);
 }
 function line(name, a, b) { console.log(`| ${name} | ${count(a[0])} | ${count(b[0])} | ${less(a[0], b[0])} | $${a[1].toFixed(4)} | $${b[1].toFixed(4)} | ${less(a[1], b[1])} | ${count(a[2])} and ${count(b[2])} |`); }

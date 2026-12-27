@@ -6,7 +6,7 @@ import { dataDir } from './config.ts';
 import { ManifestError } from './files.ts';
 import { capture } from './proc.ts';
 
-/** What Rinforzo keeps for the phones: its certificate, the code to pair with, and which phones may come in. src/remote.ts serves them. */
+/** What Secondo keeps for the phones: its certificate, the code to pair with, and which phones may come in. src/remote.ts serves them. */
 
 const folder = (): string => {
   const dir = join(dataDir(), 'remote');
@@ -50,7 +50,7 @@ export async function identity(): Promise<Identity> {
     await openssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'key.pem');
     chmodSync(join(made, 'key.pem'), 0o600);
     // Anyone on the network can read a certificate, so it does not say whose Mac this is.
-    await openssl('req', '-new', '-x509', '-sha256', '-key', 'key.pem', '-days', String(TEN_YEARS), '-subj', '/CN=Rinforzo', '-addext', 'subjectAltName=DNS:rinforzo.local', '-addext', 'extendedKeyUsage=serverAuth', '-out', 'cert.pem');
+    await openssl('req', '-new', '-x509', '-sha256', '-key', 'key.pem', '-days', String(TEN_YEARS), '-subj', '/CN=Secondo', '-addext', 'subjectAltName=DNS:secondo.local', '-addext', 'extendedKeyUsage=serverAuth', '-out', 'cert.pem');
     for (const name of ['key.pem', 'cert.pem']) renameSync(join(made, name), join(dir, name));
   } finally { rmSync(made, { recursive: true, force: true }); }
   const fresh = readIdentity(dir);

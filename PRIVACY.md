@@ -1,16 +1,16 @@
 # Privacy
 
-Rinforzo has no account and no ads. The developer receives nothing from your copy of the app unless you choose to send it, in one of the two ways below.
+Secondo has no account and no ads. The developer receives nothing from your copy of the app unless you choose to send it, in one of the two ways below.
 
 ## What stays on your Mac
 
-Everything Rinforzo records is in `~/.rinforzo`: timings, token counts, which agent did what, and the folder it worked in. Prompts and answers are saved only if you turn that on in Settings. API keys go in your Mac's Keychain. To delete all of it, quit Rinforzo and delete `~/.rinforzo`.
+Everything Secondo records is in `~/.secondo`: timings, token counts, which agent did what, and the folder it worked in. Prompts and answers are saved only if you turn that on in Settings. API keys go in your Mac's Keychain. To delete all of it, quit Secondo and delete `~/.secondo`.
 
 ## What you can choose to send the developer
 
-**Anonymous counts.** Off until you turn on "Share anonymous counts", in the first setup or in Settings, Usage and privacy. Then, once a day, Rinforzo sends:
+**Anonymous counts.** Off until you turn on "Share anonymous counts", in the first setup or in Settings, Usage and privacy. Then, once a day, Secondo sends:
 
-- the date, the version of Rinforzo, and the main version of macOS, such as 27
+- the date, the version of Secondo, and the main version of macOS, such as 27
 - how many tasks ran, and how many finished, failed, were stopped or hit a plan limit
 - how often each feature on a fixed list was used, such as "Git page: 3"
 - whether this is the first day you share, or the first one this week or this month
@@ -19,7 +19,7 @@ It never sends your prompts, answers, files, folder names, model names, keys or 
 
 **Feedback.** Only when you press Send: your words, what they are about, and the two versions. Do not write anything private in it.
 
-Both are stored in Google Firebase, in the United States, where only the developer can read them. As with every connection on the internet, Google sees the address it comes from. Rinforzo does not store that address. There is no fixed date on which they are deleted. They are never sold or shared with others.
+Both are stored in Google Firebase, in the United States, where only the developer can read them. As with every connection on the internet, Google sees the address it comes from. Secondo does not store that address. There is no fixed date on which they are deleted. They are never sold or shared with others.
 
 ## What leaves your Mac, and to whom
 
@@ -41,4 +41,4 @@ If a later version collects anything more, this page will say so first, and it w
 
 ## Questions
 
-Open an issue at <https://github.com/AarnavBaddam/Rinforzo/issues>. Do not put private information in one: issues are public.
+Open an issue at <https://github.com/AarnavBaddam/Secondo/issues>. Do not put private information in one: issues are public.

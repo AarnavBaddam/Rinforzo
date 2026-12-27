@@ -31,7 +31,7 @@ export function codexParser(model = 'codex') {
         const id = String(item.id);
         const tool =
           item.type === 'command_execution' ? { name: 'shell', detail: clip(String(item.command ?? '').replace(/^\/bin\/\w+ -lc /, '')) }
-          : item.type === 'mcp_tool_call' && item.server !== 'rinforzo' ? { name: `${item.server}.${item.tool}`, detail: '' }
+          : item.type === 'mcp_tool_call' && item.server !== 'secondo' ? { name: `${item.server}.${item.tool}`, detail: '' }
           : item.type === 'web_search' ? { name: 'web search', detail: clip(item.query) }
           : item.type === 'file_change' ? { name: 'edit', detail: clip((item.changes ?? []).map((c: any) => c.path).join(', ')) }
           : null;
@@ -63,7 +63,7 @@ export function codexParser(model = 'codex') {
   };
 }
 
-/** Codex's own tools and add-ons. Off, so that everything it does on this Mac goes through Rinforzo. */
+/** Codex's own tools and add-ons. Off, so that everything it does on this Mac goes through Secondo. */
 const OWN_TOOLS = [
   'shell_tool', 'unified_exec', 'view_image', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'in_app_browser', 'computer_use',
   'image_generation', 'goals', 'sleep_tool', 'hooks', 'tool_suggest', 'multi_agent', 'skill_mcp_dependency_install',
@@ -95,12 +95,12 @@ export async function* runCodex(o: { bin: string; model: string | null; effort: 
     // Its own sandbox stays shut as well, in case a new version brings a tool that is not on the list.
     '--sandbox', 'read-only', '-c', 'approval_policy="never"', ...tools.flatMap((name) => ['--disable', name]),
     ...(o.model ? ['--model', o.model] : []), ...(o.effort ? ['--effort', o.effort] : []),
-    ...(to ? ['-c', `mcp_servers.rinforzo.url=${JSON.stringify(to.url)}`, '-c', 'mcp_servers.rinforzo.bearer_token_env_var="RINFORZO_TOOLS"', '-c', 'mcp_servers.rinforzo.default_tools_approval_mode="approve"', '-c', `mcp_servers.rinforzo.tool_timeout_sec=${TOOL_WAIT_S}`] : []),
+    ...(to ? ['-c', `mcp_servers.secondo.url=${JSON.stringify(to.url)}`, '-c', 'mcp_servers.secondo.bearer_token_env_var="SECONDO_TOOLS"', '-c', 'mcp_servers.secondo.default_tools_approval_mode="approve"', '-c', `mcp_servers.secondo.tool_timeout_sec=${TOOL_WAIT_S}`] : []),
     '-',
   ];
   if (signal.aborted) return; // spawnJson would also stop it at once (see proc.ts), but do not start it at all.
   const parser = codexParser(o.model ?? models.find((m) => m.standard)?.id);
-  const proc = spawnJson(o.bin, args, { cwd: emptyDir(), input: instructions ? `${instructions}\n\n# Task\n\n${o.input}` : o.input, signal, env: { ...key, ...(to ? { RINFORZO_TOOLS: to.token } : {}) } });
+  const proc = spawnJson(o.bin, args, { cwd: emptyDir(), input: instructions ? `${instructions}\n\n# Task\n\n${o.input}` : o.input, signal, env: { ...key, ...(to ? { SECONDO_TOOLS: to.token } : {}) } });
   for await (const line of proc.lines) yield* parser.read(line);
   const { code, stderr } = await proc.done;
   if (!parser.finished && !signal.aborted) throw new Error(`${o.name} exited (${code}) without an answer. ${clip(stderr, 300)}`.trim());

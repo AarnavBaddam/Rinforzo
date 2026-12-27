@@ -141,7 +141,7 @@ export class Remote {
     const { code, expiresAt } = this.pairing.make();
     let short = [...name];
     while (encodeURIComponent(short.join('')).length > 120) short = short.slice(0, -1);
-    const link = `rinforzo://pair?v=1&name=${encodeURIComponent(short.join('').trim())}&hosts=${hosts.map(encodeURIComponent).join(',')}&port=${this.at}&pin=${pin}&code=${code}`;
+    const link = `secondo://pair?v=1&name=${encodeURIComponent(short.join('').trim())}&hosts=${hosts.map(encodeURIComponent).join(',')}&port=${this.at}&pin=${pin}&code=${code}`;
     return { link, qr: qrSvg(link), expiresAt };
   }
   /** Take a phone off the list and hang up on it, in that order, so that nothing it sends in between counts. */
@@ -171,7 +171,7 @@ export class Remote {
     if (wanted !== null) try { await this.start(wanted); } catch (error) {
       this.server = null;
       const { code } = error as NodeJS.ErrnoException;
-      this.error = code === 'EADDRINUSE' ? `Another program uses port ${wanted}. Quit that program, or choose another port.` : code === 'EACCES' ? `macOS does not let Rinforzo use port ${wanted}. Choose another port.` : (error as Error).message;
+      this.error = code === 'EADDRINUSE' ? `Another program uses port ${wanted}. Quit that program, or choose another port.` : code === 'EACCES' ? `macOS does not let Secondo use port ${wanted}. Choose another port.` : (error as Error).message;
     }
     if (JSON.stringify([this.server !== null, this.at, this.error]) !== before) this.changed();
   }

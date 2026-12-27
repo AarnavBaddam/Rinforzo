@@ -66,7 +66,7 @@ export const when = (ts) => {
   const today = new Date().toDateString() === d.toDateString();
   return today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
-export const SOURCE = { runtime: 'from the model server', client: 'timed by Rinforzo', estimated: 'estimate' };
+export const SOURCE = { runtime: 'from the model server', client: 'timed by Secondo', estimated: 'estimate' };
 
 export function icon(name) {
   const d = {
@@ -170,7 +170,7 @@ export function diffView(patch) {
   const MAX = 3000;
   const lines = patch.replace(/\n$/, '').split('\n');
   const kind = (l) => (/^(diff |index |\+\+\+|---|new file|deleted file|old mode|new mode|similarity)/.test(l) ? 'meta' : l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : '');
-  return h('pre', { class: 'diff' }, lines.slice(0, MAX).map((l) => h('span', { class: kind(l) }, `${l}\n`)), lines.length > MAX && h('span', { class: 'meta' }, `${lines.length - MAX} more lines. Use "rinforzo diff" to see them all.\n`));
+  return h('pre', { class: 'diff' }, lines.slice(0, MAX).map((l) => h('span', { class: kind(l) }, `${l}\n`)), lines.length > MAX && h('span', { class: 'meta' }, `${lines.length - MAX} more lines. Use "secondo diff" to see them all.\n`));
 }
 
 /** A patch, one part per file: its path and its changed lines without git's headers. */

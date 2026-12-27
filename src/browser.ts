@@ -4,8 +4,8 @@ import type { Readable, Writable } from 'node:stream';
 import { asJson, clip, type Json } from './adapters/base.ts';
 import { killGroup } from './proc.ts';
 
-/** Marks the browser agents drive. Rinforzo's own server turns it away, so no agent can answer for the user. */
-export const AGENT_BROWSER = 'RinforzoAgentBrowser';
+/** Marks the browser agents drive. Secondo's own server turns it away, so no agent can answer for the user. */
+export const AGENT_BROWSER = 'SecondoAgentBrowser';
 
 export const isLocalHost = (host: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost)$/i.test(host);
 
@@ -15,7 +15,7 @@ interface Options { bin: string; dir: string; show: boolean; hosts: Set<string> 
 /** Runs in the page: a short text version of it, with a number for everything that can be used. */
 const OUTLINE = `(() => {
   const refs = [];
-  window.__rinforzoFind = (t) => {
+  window.__secondoFind = (t) => {
     const said = (el) => (el.getAttribute('aria-label') || el.labels?.[0]?.innerText || el.innerText || el.value || el.placeholder || '').replace(/\\s+/g, ' ').trim().toLowerCase();
     const el = /^\\[?\\d+\\]?$/.test(t) ? refs[parseInt(t.replace('[', ''), 10) - 1] : refs.find((e) => said(e) === t.toLowerCase());
     return el?.isConnected ? el : null;
@@ -26,7 +26,7 @@ const OUTLINE = `(() => {
   const USE = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=option],[onclick],[contenteditable=""],[contenteditable=true]';
   const words = (t) => String(t ?? '').replace(/\\s+/g, ' ').trim().slice(0, 120);
   const label = (el) => words(el.getAttribute('aria-label')) || words(el.labels?.[0]?.innerText) || words(el.placeholder) || words(el.innerText) || words(el.title) || words(el.querySelector?.('img')?.alt) || words(el.name);
-  window.__rinforzoLabel = label;
+  window.__secondoLabel = label;
   const walk = (node) => {
     if (node.nodeType === 3) { line += node.data; return; }
     if (node.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|HEAD)$/.test(node.tagName)) return;
@@ -78,7 +78,7 @@ export class Browser {
     this.dir = o.dir;
     this.limited = o.hosts !== null;
     mkdirSync(o.dir, { recursive: true, mode: 0o700 });
-    // Tried in order, for pages, scripts and sockets alike. Rinforzo itself comes first, and names
+    // Tried in order, for pages, scripts and sockets alike. Secondo itself comes first, and names
     // that are not on the list lead nowhere.
     const rules = [
       ...['localhost', '*.localhost', '127.0.0.1', '[::1]'].map((h) => `MAP ${h}:${o.notPort} ~NOTFOUND`),
@@ -187,11 +187,11 @@ export class Browser {
   /** Find something on the page by its number, or by its exact label, and bring it into view. */
   private async point(target: string): Promise<{ at: { x: number; y: number }; name: string }> {
     const spot = await this.run(`(() => {
-      const el = window.__rinforzoFind?.(${JSON.stringify(target.trim())});
+      const el = window.__secondoFind?.(${JSON.stringify(target.trim())});
       if (!el) return null;
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const box = el.getBoundingClientRect();
-      return { at: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, name: window.__rinforzoLabel(el) };
+      return { at: { x: box.x + box.width / 2, y: box.y + box.height / 2 }, name: window.__secondoLabel(el) };
     })()`);
     if (!spot) throw new Error(`There is no ${JSON.stringify(target)} on the page. Use browser_look for the current numbers.`);
     return spot;
@@ -208,7 +208,7 @@ export class Browser {
   async type(target: string, text: string, enter: boolean): Promise<{ page: string; name: string }> {
     const { name } = await this.point(target);
     const kind = await this.run(`(() => {
-      const el = window.__rinforzoFind(${JSON.stringify(target.trim())});
+      const el = window.__secondoFind(${JSON.stringify(target.trim())});
       const text = ${JSON.stringify(text)};
       if (el.tagName === 'SELECT') {
         const option = [...el.options].find((o) => o.text.trim() === text || o.value === text);

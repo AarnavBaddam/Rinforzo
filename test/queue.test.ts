@@ -13,8 +13,8 @@ let api: Client;
 
 before(async () => {
   model = await fakeModel();
-  mkdirSync(process.env.RINFORZO_HOME!, { recursive: true });
-  writeFileSync(join(process.env.RINFORZO_HOME!, 'config.json'), JSON.stringify({
+  mkdirSync(process.env.SECONDO_HOME!, { recursive: true });
+  writeFileSync(join(process.env.SECONDO_HOME!, 'config.json'), JSON.stringify({
     saveContent: true,
     claude: { bin: join(fakes, 'claude.mjs'), model: 'fake' },
     codex: { bin: join(fakes, 'codex.mjs'), model: 'fake' },
@@ -148,7 +148,7 @@ test('queued prompts persist only with saveContent and restart as paused in orde
   const beforeCloseCount = server.orch.thread(root.id).length;
   await server.close();
   const { DatabaseSync } = await import('node:sqlite');
-  const check = new DatabaseSync(join(process.env.RINFORZO_HOME!, 'rinforzo.sqlite'));
+  const check = new DatabaseSync(join(process.env.SECONDO_HOME!, 'secondo.sqlite'));
   assert.equal(check.prepare("SELECT count(*) AS n FROM tasks WHERE id = root_id AND json_extract(view, '$.threadId') = ?").get(root.id)!.n, beforeCloseCount, 'shutdown starts no queued prompt');
   assert.deepEqual(check.prepare('SELECT id FROM queue_items ORDER BY position').all().map((r: any) => r.id), [one.id, two.id]);
   check.close();
@@ -169,7 +169,7 @@ test('queued prompts persist only with saveContent and restart as paused in orde
   const idle = await begin('no-save root');
   await queue(idle.id, 'DO-NOT-PERSIST');
   const { DatabaseSync: DB } = await import('node:sqlite');
-  const db = new DB(join(process.env.RINFORZO_HOME!, 'rinforzo.sqlite'));
+  const db = new DB(join(process.env.SECONDO_HOME!, 'secondo.sqlite'));
   assert.equal(db.prepare('SELECT count(*) AS n FROM queue_items').get()!.n, 0);
   db.close();
 });

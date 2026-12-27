@@ -13,10 +13,10 @@ import { Models } from '../src/models.ts';
 import { startServer } from '../src/server.ts';
 import type { AdapterEvent, Metric, RunEvent, TaskManifest, TaskView, Usage } from '../src/types.ts';
 
-before(() => mkdirSync(process.env.RINFORZO_HOME!, { recursive: true }));
+before(() => mkdirSync(process.env.SECONDO_HOME!, { recursive: true }));
 after(cleanup);
 
-const MARK = '[[rinforzo-message-0123456789abcdef01234567]]';
+const MARK = '[[secondo-message-0123456789abcdef01234567]]';
 const told = (text: string) => `${MARK}\nA message from the user, sent while you work:\n${text}`;
 const step = (n: number, result: string) => [
   { role: 'assistant', content: `Step ${n}`, tool_calls: [{ id: `c${n}`, type: 'function', function: { name: 'read_file', arguments: `{"path":"f${n}"}` } }] },
@@ -304,7 +304,7 @@ test('a local lead, its local worker and a local conversation all go on past the
   const lead = (system: string) => system.includes('You lead a small team');
   // The tools alone take some 5000 tokens for a lead.
   const s = await strict(t, { limit: 16_000, steps: (system) => (lead(system) ? [['delegate', { agent: 'local', title: 'Count', task: 'Count the words. Zebra-42.' }], ...reads(24), ['wait_for_tasks', {}]] : reads(24)) });
-  writeFileSync(join(process.env.RINFORZO_HOME!, 'config.json'), JSON.stringify({ claude: { bin: join(fakes, 'claude.mjs') }, codex: { bin: join(fakes, 'codex.mjs') }, web: false, local: { active: 'strict', maxTokens: 1500, models: [{ id: 'strict', name: 'Strict', url: s.url }] } }));
+  writeFileSync(join(process.env.SECONDO_HOME!, 'config.json'), JSON.stringify({ claude: { bin: join(fakes, 'claude.mjs') }, codex: { bin: join(fakes, 'codex.mjs') }, web: false, local: { active: 'strict', maxTokens: 1500, models: [{ id: 'strict', name: 'Strict', url: s.url }] } }));
   const server = await startServer({ port: 0 });
   t.after(() => server.close());
   const api = new Client(`http://127.0.0.1:${server.port}`);
@@ -322,7 +322,7 @@ test('a local lead, its local worker and a local conversation all go on past the
       assert.ok(events.some((e) => e.taskId === task.id && e.kind === 'note' && /was compacted/.test(String(e.data.text))), `${task.role} was compacted`);
       assert.ok(task.context!.used < 16_000 && task.context!.size === 16_000);
     }
-    const marker = /\[\[rinforzo-message-\w+\]\]/;
+    const marker = /\[\[secondo-message-\w+\]\]/;
     const mine = s.main().filter((x) => x.body.messages[1].content.startsWith(TASK));
     const from = mine.findIndex((x) => sent(x).includes('Leave out'));
     assert.ok(from > 0 && mine.length - from > 5);

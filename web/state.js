@@ -33,9 +33,9 @@ export function theme(name) {
 export const ui = {};
 
 export async function api(method, path, body) {
-  const response = await fetch(path, { method, headers: { 'x-rinforzo': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const response = await fetch(path, { method, headers: { 'x-secondo': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error ?? `Rinforzo answered ${response.status}.`), { data });
+  if (!response.ok) throw Object.assign(new Error(data.error ?? `Secondo answered ${response.status}.`), { data });
   return data;
 }
 export function toast(text, bad = false) {
@@ -102,9 +102,9 @@ export const folder = (path) => path.replace(/\/+$/, '').split('/').at(-1);
 
 // --- The Mac app around this page, when there is one ---
 
-const app = window.webkit?.messageHandlers?.rinforzo;
+const app = window.webkit?.messageHandlers?.secondo;
 export const inApp = Boolean(app);
 /** Skydive's own small window, which the app keeps on top of the others. */
-export const isSmall = window.rinforzoSmall === true;
+export const isSmall = window.secondoSmall === true;
 /** Ask the app to do something. Gives its answer, or null in a browser. */
 export const tell = (type, data = {}) => app?.postMessage({ type, ...data }).catch(() => null) ?? Promise.resolve(null);

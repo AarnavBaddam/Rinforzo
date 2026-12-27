@@ -41,7 +41,7 @@ export async function readPage(address: string, allowed: (url: URL) => Promise<v
     await allowed(url);
     const response = await fetch(url, {
       redirect: 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
-      headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Rinforzo', accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5', 'accept-language': 'en' },
+      headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Secondo', accept: 'text/html,text/plain,application/json;q=0.9,*/*;q=0.5', 'accept-language': 'en' },
     }).catch((error: Error) => { throw new ManifestError(`${url.host} did not answer: ${clip(asJson(error.cause).code ?? error.message)}.`); });
     const next = response.headers.get('location');
     if (response.status >= 300 && response.status < 400 && next) { url = new URL(next, url); continue; }

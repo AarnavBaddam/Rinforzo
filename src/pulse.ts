@@ -20,7 +20,7 @@ export const KINDS = ['broken', 'annoying', 'idea'] as const;
 
 /** Where they go. Empty turns all of it off, also in the settings. */
 const HOME = 'https://firestore.googleapis.com/v1/projects/quiet-counts-2612/databases/(default)/documents';
-export const pulseUrl = (): string => process.env.RINFORZO_PULSE ?? HOME;
+export const pulseUrl = (): string => process.env.SECONDO_PULSE ?? HOME;
 
 export interface Day {
   v: 1;
@@ -175,7 +175,7 @@ export class Pulse {
   private async post(where: 'days' | 'feedback', body: object): Promise<number | null> {
     try {
       const fields = (field(body) as { mapValue: { fields: unknown } }).mapValue.fields;
-      const r = await fetch(`${pulseUrl()}/${where}`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Rinforzo' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout(10_000) });
+      const r = await fetch(`${pulseUrl()}/${where}`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'Secondo' }, body: JSON.stringify({ fields }), signal: AbortSignal.timeout(10_000) });
       await r.body?.cancel();
       return r.status;
     } catch { return null; }

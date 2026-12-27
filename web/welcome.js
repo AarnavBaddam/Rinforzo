@@ -4,7 +4,7 @@ import { AGENTS, h, icon, spinner } from './dom.js';
 import { activeModel, modelsPanel, saveModels, useModel } from './models.js';
 import { $, act, api, folder, go, inApp, state, tell, toast, ui } from './state.js';
 
-/** Setting Rinforzo up: which AIs are there, where to work, and what agents may do. One page, and every part can wait. */
+/** Setting Secondo up: which AIs are there, where to work, and what agents may do. One page, and every part can wait. */
 
 const ABOUT = { claude: ['Claude', 'Through Claude Code, with your own Claude plan'], codex: ['Codex', 'OpenAI’s agent, with your own ChatGPT plan'], local: ['A model on this Mac', 'Private, and works without the internet'] };
 const KEY = { claude: ['anthropic', 'Anthropic API key'], codex: ['openai', 'OpenAI API key'] };
@@ -12,7 +12,7 @@ const w = { open: null, project: null, found: null, access: null, count: false, 
 
 export const firstVisit = () => !state.config.welcomed && !state.runs.length && !state.config.recentProjects.length;
 const readyOnes = () => AGENTS.filter((a) => isReady(a));
-/** A local model that Rinforzo can start itself is as good as loaded. */
+/** A local model that Secondo can start itself is as good as loaded. */
 const isReady = (a) => Boolean(state.agents?.[a]?.ok || (a === 'local' && activeModel()?.start));
 
 export function welcomePage() {
@@ -30,7 +30,7 @@ export function welcomePage() {
 export function paintWelcome() {
   if (!$('.welcome')) return;
   const n = readyOnes().length;
-  $('.hello').replaceChildren('Welcome to Rinforzo. ', h('span', {}, !state.agents ? 'Looking for your AIs…' : n ? `${n === 1 ? 'One AI is' : n === 2 ? 'Two AIs are' : 'All three AIs are'} ready.` : 'Set up one AI to begin.'));
+  $('.hello').replaceChildren('Welcome to Secondo. ', h('span', {}, !state.agents ? 'Looking for your AIs…' : n ? `${n === 1 ? 'One AI is' : n === 2 ? 'Two AIs are' : 'All three AIs are'} ready.` : 'Set up one AI to begin.'));
   paintAis();
   paintProject();
   $('.may').replaceChildren(h('div', { class: 'options', role: 'radiogroup', 'aria-label': 'What agents may do' }, ['look', 'code', 'app'].map((key) => { const [title, about, glyph] = ACCESS[key]; return option({ on: access() === key, glyph, title, about, onclick: () => { w.access = key; paintWelcome(); } }); })),
@@ -78,7 +78,7 @@ function localRow() {
   if (isReady('local')) return row('local', `${now.name}${s?.ok ? '' : ', loads when you need it'}`, ready());
   const { servers } = w;
   return row('local', `Optional. ${ABOUT.local[1]}`, opener('local'), w.open === 'local' && [
-    !servers ? [h('p', {}, 'Rinforzo works with Ollama, LM Studio, llama.cpp and any other server with the OpenAI chat format. Start yours, then look for it.')]
+    !servers ? [h('p', {}, 'Secondo works with Ollama, LM Studio, llama.cpp and any other server with the OpenAI chat format. Start yours, then look for it.')]
       : servers.length ? h('div', { class: 'options many' }, servers.map((m) => option({ on: false, glyph: 'chip', title: m.model, about: `${m.name}, ${m.url}`, onclick: act(() => addModel(m)) })))
         : h('p', {}, 'No model server is answering on this Mac. In Ollama or LM Studio, start the server, then look again.'),
     h('div', { class: 'row' }, h('button', { class: `btn small ${servers?.length ? '' : 'primary'}`, onclick: act(async () => { w.servers = await api('POST', '/api/local/find', {}); paintAis(); }) }, icon('search'), servers ? 'Look again' : 'Find my models'),

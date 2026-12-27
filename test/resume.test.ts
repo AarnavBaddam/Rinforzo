@@ -11,7 +11,7 @@ import { instructions } from '../src/prompt.ts';
 import { Store } from '../src/store.ts';
 import type { Adapter, AdapterContext, AgentId, TaskManifest, TaskView } from '../src/types.ts';
 
-before(() => mkdirSync(process.env.RINFORZO_HOME!, { recursive: true }));
+before(() => mkdirSync(process.env.SECONDO_HOME!, { recursive: true }));
 after(cleanup);
 
 const MIN = 60_000;
@@ -254,13 +254,13 @@ test('a look-only job for a more member in a writing run says look_only', async 
   await orch.shutdown();
 });
 
-test('Rinforzo\'s own data is private, and what agents put in their copies and in TMPDIR is not', () => {
+test('Secondo\'s own data is private, and what agents put in their copies and in TMPDIR is not', () => {
   const home = join(scratch, 'someone');
-  for (const base of [join(home, '.rinforzo'), join(home, '.secondo'), dataDir()]) {
-    for (const name of ['config.json', 'rinforzo.sqlite', 'undo/x', 'tmpx', 'worktrees-old/x', '']) assert.equal(privatePath(join(base, name), home), true, join(base, name));
+  for (const base of [join(home, '.secondo'), dataDir()]) {
+    for (const name of ['config.json', 'secondo.sqlite', 'undo/x', 'tmpx', 'worktrees-old/x', '']) assert.equal(privatePath(join(base, name), home), true, join(base, name));
     for (const name of ['worktrees/p/a.ts', 'tmp/run/notes.txt']) assert.equal(privatePath(join(base, name), home), false, join(base, name));
   }
-  assert.equal(privatePath(join(home, '.RINFORZO/config.json'), home), true, 'capitals do not get round it');
+  assert.equal(privatePath(join(home, '.SECONDO/config.json'), home), true, 'capitals do not get round it');
   assert.equal(privatePath(join(home, 'LIBRARY/Mail'), home), true);
   assert.equal(privatePath(join(dataDir(), 'tmp/../config.json'), home), true);
   assert.equal(privatePath(join(home, 'code/a.ts'), home), false);

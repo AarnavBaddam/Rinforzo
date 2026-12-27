@@ -34,7 +34,7 @@ export function door(mcpUrl: string): { url: string; token: string } {
   return { url: mcpUrl.slice(0, at), token: mcpUrl.slice(at + 1) };
 }
 export const TOOL_WAIT_S = 7200;
-/** The most rounds of tool calls in one task, when Rinforzo holds the conversation itself. */
+/** The most rounds of tool calls in one task, when Secondo holds the conversation itself. */
 export const MAX_TURNS = 200;
 
 export const addUsage = (a: Usage, b: Usage): Usage => ({

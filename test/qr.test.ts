@@ -8,9 +8,9 @@ import { mostBytes, qrModules, qrSvg } from '../src/qr.ts';
 
 after(cleanup);
 
-const link = (hosts: string) => `rinforzo://pair?v=1&name=${encodeURIComponent('Anna’s MacBook Pro')}&hosts=${encodeURIComponent(hosts)}&port=4518&pin=${'0123456789abcdef'.repeat(4)}&code=${'f0'.repeat(16)}`;
+const link = (hosts: string) => `secondo://pair?v=1&name=${encodeURIComponent('Anna’s MacBook Pro')}&hosts=${encodeURIComponent(hosts)}&port=4518&pin=${'0123456789abcdef'.repeat(4)}&code=${'f0'.repeat(16)}`;
 /** Text of just this many bytes that does not repeat itself. */
-const filler = (n: number) => Array.from({ length: n }, (_, i) => 'rinforzo://pair?0123456789abcdefXYZ%.&='[(i * 7 + (i >> 4)) % 38]).join('');
+const filler = (n: number) => Array.from({ length: n }, (_, i) => 'secondo://pair?0123456789abcdefXYZ%.&='[(i * 7 + (i >> 4)) % 38]).join('');
 
 test('a QR code has the size and the fixed patterns of its version', () => {
   assert.equal(qrModules('x').length, 21);
