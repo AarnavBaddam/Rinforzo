@@ -16,6 +16,7 @@ import { gotRemote, loadPhone } from './phone.js';
 import { addProject, listed, removeProject } from './projects.js';
 import { gotQueue, paintQueue, wasQueued } from './queue.js';
 import { settingsPage } from './settings.js';
+import { feedbackDialog } from './feedback.js';
 import { joinSkydive, leaveSkydive, openSkydive, paintSkydive, skydivePage, tickSkydive } from './skydive.js';
 import { speedPage } from './speed.js';
 import { paintStart } from './start.js';
@@ -161,6 +162,7 @@ function find() {
   openFind([
     { title: 'New task', note: inApp ? '⌘N' : '', glyph: 'plus', run: () => newTask() },
     { title: 'Add project', words: 'folder new open', glyph: 'folder', run: () => void act(newProject)() },
+    { title: 'Send feedback', words: 'complaint bug idea problem help', glyph: 'chat', run: () => feedbackDialog() },
     { title: 'Skydive', words: 'computer use screen voice talk mouse control', glyph: 'dive', run: () => go('#/skydive') },
     { title: 'Git: commit and push', words: 'commit push branch repository git', glyph: 'branch', run: () => { const btn = document.querySelector('[data-menu="chat-git"]'); if (state.thread && btn) openChatGit(btn); else go('#/git'); } },
     { title: 'Usage and plan limits', words: 'tokens cost price saved', glyph: 'chart', run: () => go('#/usage') },

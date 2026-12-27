@@ -8,7 +8,7 @@ import { $, act, api, folder, go, inApp, state, tell, toast, ui } from './state.
 
 const ABOUT = { claude: ['Claude', 'Through Claude Code, with your own Claude plan'], codex: ['Codex', 'OpenAI’s agent, with your own ChatGPT plan'], local: ['A model on this Mac', 'Private, and works without the internet'] };
 const KEY = { claude: ['anthropic', 'Anthropic API key'], codex: ['openai', 'OpenAI API key'] };
-const w = { open: null, project: null, found: null, access: null, count: false, waiting: null, servers: null };
+const w = { open: null, project: null, found: null, access: null, count: false, share: false, waiting: null, servers: null };
 
 export const firstVisit = () => !state.config.welcomed && !state.runs.length && !state.config.recentProjects.length;
 const readyOnes = () => AGENTS.filter((a) => isReady(a));
@@ -16,7 +16,7 @@ const readyOnes = () => AGENTS.filter((a) => isReady(a));
 const isReady = (a) => Boolean(state.agents?.[a]?.ok || (a === 'local' && activeModel()?.start));
 
 export function welcomePage() {
-  Object.assign(w, { open: null, servers: null, project: w.project ?? state.config.recentProjects[0] ?? null, count: state.config.countHistory || w.count });
+  Object.assign(w, { open: null, servers: null, project: w.project ?? state.config.recentProjects[0] ?? null, count: state.config.countHistory || w.count, share: state.config.share || w.share });
   queueMicrotask(paintWelcome);
   if (!state.agents) void ui.loadAgents();
   return h('div', { class: 'welcome' }, h('div', { class: 'grab drag' }), h('div', { class: 'welcome-in' },
@@ -36,7 +36,9 @@ export function paintWelcome() {
   $('.may').replaceChildren(h('div', { class: 'options', role: 'radiogroup', 'aria-label': 'What agents may do' }, ['look', 'code', 'app'].map((key) => { const [title, about, glyph] = ACCESS[key]; return option({ on: access() === key, glyph, title, about, onclick: () => { w.access = key; paintWelcome(); } }); })),
     h('p', { class: 'hint' }, 'You pick this again for every task. Full access to your files and screen is off until you turn it on there.'));
   $('.counting').replaceChildren(h('label', { class: 'tick-row' }, h('span', {}, h('b', {}, 'Count tokens from Claude Code and Codex'), h('p', {}, 'Shows what you used in the past 90 days, and what it would cost at API prices. It keeps counts from their logs on this Mac, no text, and sends nothing anywhere.')),
-    h('span', { class: 'switch' }, h('input', { type: 'checkbox', checked: w.count, onchange: (e) => { w.count = e.target.checked; } }))));
+    h('span', { class: 'switch' }, h('input', { type: 'checkbox', checked: w.count, onchange: (e) => { w.count = e.target.checked; } }))),
+  h('label', { class: 'tick-row' }, h('span', {}, h('b', {}, 'Share anonymous counts with the developer'), h('p', {}, 'Once a day: how many tasks ran, how they ended and which features were used. Never your prompts, files, names or models.')),
+    h('span', { class: 'switch' }, h('input', { type: 'checkbox', checked: w.share, onchange: (e) => { w.share = e.target.checked; } }))));
   $('.welcome footer').replaceChildren(h('span', { class: 'hint' }, 'You can change all of this later in Settings.'), h('button', { class: `btn large ${n ? 'primary' : ''}`, onclick: act(start) }, n ? 'Start' : 'Skip for now'));
 }
 const option = ({ on, glyph, title, about, onclick }) => h('button', { class: 'option', type: 'button', role: 'radio', 'aria-checked': String(on), onclick }, icon(glyph), h('span', {}, h('b', {}, title), about && h('p', { class: about.startsWith('~') || about.startsWith('/') ? 'path' : '' }, about)));
@@ -114,7 +116,7 @@ function paintProject() {
 
 async function finish() {
   const recentProjects = [...new Set([w.project, ...(w.found ?? []), ...state.config.recentProjects].filter(Boolean))].slice(0, 8);
-  state.config = await api('PATCH', '/api/config', { welcomed: true, countHistory: w.count, ...(recentProjects.length ? { recentProjects } : {}) });
+  state.config = await api('PATCH', '/api/config', { welcomed: true, countHistory: w.count, share: w.share, ...(recentProjects.length ? { recentProjects } : {}) });
 }
 async function start() {
   await finish();

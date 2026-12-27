@@ -17,6 +17,7 @@ import { handleRpc } from './mcp.ts';
 import { InTheWay, Models } from './models.ts';
 import { checkProject, Orchestrator, type RunRequest } from './orchestrator.ts';
 import { capture, killAll } from './proc.ts';
+import { Pulse, pulseUrl } from './pulse.ts';
 import { Remote } from './remote.ts';
 import { GIT_ACTIONS, repoDo, repoRoot, repoSummary, repoView } from './repo.ts';
 import { macStatus, requestPermission, type MacPermission } from './screen.ts';
@@ -81,6 +82,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
   store.onMetric = (m) => meter.local(m);
   const orch = new Orchestrator({ store, config: get, adapters, spent: (s) => meter.add(s), limits: (agent, windows) => limits.heard(agent, windows), resetsAt: (agent) => limits.resetsAt(agent), clearedAt: (agent) => limits.clearedAt(agent), localRoom: () => models.room() });
   const bench = new Bench({ store, config: get, orch, models });
+  const pulse = new Pulse({ config: get, version: VERSION });
   const streams = new Set<ServerResponse>();
   let port = 0;
 
@@ -88,6 +90,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
     if (message.type === 'task' && !message.task.parentId && TERMINAL.includes(message.task.state)) {
       void limits.read(20_000);
       orch.broadcast({ type: 'usage' });
+      pulse.run(message.task, orch.threadTasks(message.task.id).filter((t) => t.rootId === message.task.id));
     }
     if (!streams.size) return;
     const line = `data: ${JSON.stringify(message)}\n\n`;
@@ -103,6 +106,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
   }, 15_000);
   // Before the logs are cleaned up by the programs that wrote them.
   const firstScan = setTimeout(() => meter.scan(), 4000);
+  const firstPulse = setTimeout(() => void pulse.send(), 20_000);
 
   const taskOr404 = (id: string) => {
     const task = orch.find(id);
@@ -213,12 +217,15 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
       save(b);
       if (savedContent !== config.saveContent) orch.configChanged();
       if (asJson(b).remote) await remote.sync();
+      if (asJson(b).share !== undefined) pulse.changed();
       if (asJson(b).autoContinue === false) orch.dropResting();
       if (asJson(b.local).models) await models.sync();
       if (asJson(b.local).parallel !== undefined) models.wished();
       if (config.countHistory !== counted) if (counted) meter.forgetHistory(); else meter.scan();
       return publicConfig();
     }],
+    ['GET', /^\/api\/pulse$/, () => ({ available: pulseUrl() !== '', sharing: pulse.on, today: pulse.preview() })],
+    ['POST', /^\/api\/feedback$/, async (b) => { await pulse.feedback(b); return { sent: true }; }],
     ['PUT', /^\/api\/secret\/(openai|anthropic)$/, async (b, [name]) => {
       const value = typeof b.value === 'string' ? b.value.trim() : '';
       if (value && !/^[\x21-\x7e]{16,400}$/.test(value)) throw new HttpFailure(400, 'That does not look like an API key.');
@@ -344,6 +351,7 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
       const route = routes.find(([method, path]) => method === req.method && path.test(pathname));
       if (!route) throw new HttpFailure(404, 'There is nothing at that address.');
       send(res, 200, await route[2](await readBody(req), route[1].exec(pathname)!.slice(1)));
+      pulse.route(req.method!, pathname);
       return;
     }
     if (req.method !== 'GET') throw new HttpFailure(405, 'Not allowed.');
@@ -380,6 +388,8 @@ export async function startServer(o: { port?: number; /** Another Mac than this 
     closing ??= (async () => {
       clearInterval(heartbeat);
       clearTimeout(firstScan);
+      clearTimeout(firstPulse);
+      pulse.close();
       await remote.close();
       await Promise.all([bench.cancel(), orch.shutdown()]);
       await models.close();
